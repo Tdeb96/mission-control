@@ -453,10 +453,21 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         }
     except Exception as e:  # noqa: BLE001 — the tile still works without it
         log.warning("training app calendar unavailable: %s", e)
+    # The coach's weekly note: this week's, or — before it exists — the coming week's (posted Sunday 21:00)
+    coach = None
+    pool = [(e, day(e)) for e in events if e.get("category") == "NOTE"]
+    for start, when in ((monday, ""), (next_monday, "Coming week")):
+        end = start + dt.timedelta(days=7)
+        hit = [e for e, d in pool if str(start) <= d < str(end)]
+        if hit:
+            coach = {"monday": str(start), "when": when, "title": clip(hit[0].get("name") or "", 80),
+                     "text": clip(hit[0].get("description") or hit[0].get("name") or "", 900)}
+            break
     ctx.store.put(f"panel:{project['id']}", {
         "calendar": calendar,
         "health": readiness(wellness, today),
         "week": week,
+        "coach": coach,
         "note": clip((notes[0].get("description") or notes[0].get("name") or "") if notes else "", 600),
         "next_week_planned": len(next_week),
     })
