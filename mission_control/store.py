@@ -63,6 +63,15 @@ class Store:
                     self.conn.execute("UPDATE problems SET resolved=? WHERE check_id=? AND resolved IS NULL",
                                       (time.time(), cid))
 
+    def drop_project_results_except(self, project: str, keep: set[str]) -> None:
+        """A provider's checks can change between versions: forget the ones it no longer reports."""
+        with self.lock:
+            for (cid,) in self.conn.execute("SELECT check_id FROM results WHERE project=?", (project,)).fetchall():
+                if cid not in keep:
+                    self.conn.execute("DELETE FROM results WHERE check_id=?", (cid,))
+                    self.conn.execute("UPDATE problems SET resolved=? WHERE check_id=? AND resolved IS NULL",
+                                      (time.time(), cid))
+
     def uptime(self, since: float) -> dict[str, float]:
         with self.lock:
             rows = self.conn.execute(

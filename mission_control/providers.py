@@ -209,7 +209,6 @@ VPS_SCRIPT = r"""
 for p in health money livemoney alerts; do
   echo "@@$p"; curl -s -m 15 "http://127.0.0.1:8765/api/$p"; echo
 done
-echo "@@units"; systemctl is-active claude-rc whale-orders whale-watchdog.timer
 """
 
 
@@ -285,11 +284,57 @@ def whale(ctx, project: dict) -> tuple[Metrics, Checks]:
             f"{len(crit)} critical, {len(warn)} warnings" + (f" — {clip(first.get('title'), 120)}" if first else "")
             if active else "none")))
 
-    states = s.get("units", "").split()
-    units = ["claude-rc", "whale-orders", "whale-watchdog.timer"]
-    down = [u for u, st_ in zip(units, states) if st_ != "active"]
-    checks.append(("VPS services", Result(WARN if down or len(states) < len(units) else OK,
-                                          f"not running: {', '.join(down)}" if down else "all running")))
+    return metrics, checks
+
+
+# ---- the VPS itself (same one-way Tailscale SSH pull) -------------------------------------------
+
+VPS_UNITS = ["tailscaled", "cloudflared-money", "whale-orders", "whale-watchdog.timer", "claude-rc"]
+VPS_HOST_SCRIPT = r"""
+echo "@@df"; df -P / | tail -1
+echo "@@mem"; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+echo "@@load"; cat /proc/loadavg; nproc
+echo "@@uptime"; cat /proc/uptime
+echo "@@units"; systemctl is-active """ + " ".join(VPS_UNITS) + r"""
+echo "@@failed"; systemctl --failed --no-legend --plain | awk '{print $1}' | head -5
+"""
+
+
+def vps_host(ctx, project: dict) -> tuple[Metrics, Checks]:
+    out = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", VPS, VPS_HOST_SCRIPT], timeout=60)
+    if "@@df" not in out:
+        raise RuntimeError("no answer from the VPS over Tailscale SSH")
+    sec, cur = {}, None
+    for line in out.splitlines():
+        if line.startswith("@@"):
+            cur = line[2:].strip(); sec[cur] = []
+        elif cur and line.strip():
+            sec[cur].append(line.strip())
+    df = sec["df"][0].split()
+    used_pct = int(df[4].rstrip("%")) / 100
+    free_gb = int(df[3]) * 1024 / 1e9
+    mem = {l.split(":")[0]: int(l.split()[1]) for l in sec["mem"]}
+    avail_gb = mem["MemAvailable"] / 1024 / 1024
+    total_gb = mem["MemTotal"] / 1024 / 1024
+    load1, cores = float(sec["load"][0].split()[0]), int(sec["load"][1])
+    up = float(sec["uptime"][0].split()[0])
+    states = dict(zip(VPS_UNITS, sec.get("units", [])))
+    down = [u for u in VPS_UNITS if states.get(u) != "active"]
+    failed = [clip(u, 40) for u in sec.get("failed", [])]
+
+    metrics: Metrics = [
+        {"label": "Disk", "value": f"{used_pct:.0%}", "sub": f"{free_gb:.0f} GB free", "tone": "bad" if used_pct > .85 else None},
+        {"label": "Memory free", "value": f"{avail_gb:.0f} GB", "sub": f"of {total_gb:.0f} GB · load {load1:.2f}/{cores}"},
+        {"label": "Up", "value": f"{up / 86400:.0f} days", "sub": "since " + time.strftime("%d %b", time.localtime(time.time() - up))},
+    ]
+    checks: Checks = [
+        ("Disk space", Result(FAIL if used_pct > .95 else WARN if used_pct > .85 else OK, f"{used_pct:.0%} used, {free_gb:.0f} GB free")),
+        ("Memory", Result(WARN if avail_gb < 1 else OK, f"{avail_gb:.1f} GB available")),
+        ("Load", Result(WARN if load1 > cores * 1.5 else OK, f"{load1:.2f} on {cores} cores")),
+        ("Services", Result(FAIL if "cloudflared-money" in down or "tailscaled" in down else WARN if down else OK,
+                            f"not running: {', '.join(down)}" if down else "tunnel, tailscale, orders, watchdog, Claude: all running")),
+        ("Failed units", Result(WARN if failed else OK, ", ".join(failed) if failed else "none")),
+    ]
     return metrics, checks
 
 
@@ -370,4 +415,5 @@ PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval i
     "whale": (whale, 120),
     "host": (host, 60),
     "vercel": (vercel, 300),
+    "vps_host": (vps_host, 120),
 }

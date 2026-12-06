@@ -53,3 +53,12 @@ def test_systemd_timestamp_parsing():
     ts = _unix("Sun 2026-12-06 12:30:03 CET")
     assert time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) == "2026-12-06 12:30:03"
     assert _unix("n/a") is None and _unix("") is None
+
+
+def test_provider_forgets_checks_it_no_longer_reports(tmp_path):
+    c, _ = make(tmp_path)
+    proj = {"id": "p", "name": "Proj", "checks": [{"type": "http", "label": "Site"}]}
+    for cid in ("p:Site", "p:Old check", "p:Kept"):
+        c.store.save_result(cid, "p", cid, OK, "", {}, time.time())
+    c._run_provider(proj, lambda ctx, project: ([], [("Kept", Result(OK, "fine"))]))
+    assert {r["check_id"] for r in c.store.results()} == {"p:Site", "p:Kept", "p:data"}

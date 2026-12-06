@@ -30,6 +30,7 @@ page, with problems pushed to Telegram.
 | Memebox trading | Tailscale SSH to the VPS (`root@100.81.221.11`), running a fixed set of `curl`s against the trading dashboard on the VPS's localhost. Pull only: the VPS can't reach the home server (Tailscale ACL, `tag:vps`). Everything it returns is treated as untrusted text. |
 | Bloc, Recipes | HTTP check of the site, plus the Vercel API (`VERCEL_TOKEN`): production deploy state, last deploy, failed preview builds |
 | TV dashboard | Home Assistant answers on :8123, DuckDNS certificate expiry |
+| VPS | Same Tailscale SSH pull: disk, memory, load, uptime, its services (tunnel, tailscale, orders, watchdog, Claude) and failed units |
 
 ## Run
 

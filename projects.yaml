@@ -42,7 +42,6 @@ projects:
       - { label: Open, url: "https://money.sreuvers.nl" }
     provider: whale
     checks:
-      - { type: peer, label: VPS on tailnet, ip: 100.81.221.11 }
       - { type: http, label: Public site, url: "https://money.sreuvers.nl", max_status: 499, interval: 300 }
 
   - id: kraken
@@ -116,3 +115,14 @@ projects:
     checks:
       - { type: systemd, label: Claude remote control, unit: claude-remote.service, user: true }
       - { type: systemd, label: Tailscale, unit: tailscaled.service }
+
+  - id: vps
+    group: systems
+    name: VPS
+    where: VPS
+    repo: null
+    links:
+      - { label: Tailscale, url: "https://login.tailscale.com/admin/machines" }
+    provider: vps_host
+    checks:
+      - { type: peer, label: On the tailnet, ip: 100.81.221.11 }

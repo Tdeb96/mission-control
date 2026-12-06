@@ -16,8 +16,8 @@
 <style>
 :root {
   --bg: #05080f;
-  --glass: rgba(255, 255, 255, 0.065);
-  --glass-2: rgba(255, 255, 255, 0.12);
+  --glass: rgba(255, 255, 255, 0.045);
+  --glass-2: rgba(255, 255, 255, 0.1);
   --stroke: rgba(255, 255, 255, 0.12);
   --text: #f3f6fb;
   --muted: rgba(232, 238, 250, 0.64);
@@ -34,26 +34,53 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
   font: 14.5px/1.45 var(--font); font-feature-settings: "tnum" 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .25);
   padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
   overflow-x: hidden;
 }
 a { color: inherit; }
 button, input { font: inherit; color: inherit; }
 
-/* ---- background: slow aurora under a fine grain ---------------------------------------------- */
-.aurora { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 120%, #0b1730 0%, var(--bg) 60%); }
-.blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; will-change: transform; animation: drift 46s ease-in-out infinite alternate; }
-.blob.a { width: 62vmax; height: 46vmax; left: -14vmax; top: -18vmax; background: #0e7490; }
-.blob.b { width: 54vmax; height: 44vmax; right: -16vmax; top: -10vmax; background: #3730a3; animation-duration: 58s; animation-delay: -12s; }
-.blob.c { width: 50vmax; height: 40vmax; left: 18vmax; bottom: -26vmax; background: #0f766e; opacity: .45; animation-duration: 64s; animation-delay: -30s; }
-.blob.d { width: 28vmax; height: 24vmax; right: 8vmax; bottom: 4vmax; background: #7c3aed; opacity: .28; animation-duration: 52s; animation-delay: -6s; }
-@keyframes drift {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(6vmax, 4vmax) scale(1.08); }
-  100% { transform: translate(-4vmax, 7vmax) scale(.96); }
+/* ---- background: living aurora — drifting blobs, sweeping ribbons, bokeh, a glow that follows you */
+.aurora { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 120%, #0b1730 0%, var(--bg) 62%); }
+.blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .6; will-change: transform; animation: drift-a 28s ease-in-out infinite alternate; }
+.blob.a { width: 58vmax; height: 44vmax; left: -14vmax; top: -18vmax; background: #0e7490; }
+.blob.b { width: 52vmax; height: 42vmax; right: -16vmax; top: -10vmax; background: #4338ca; animation-name: drift-b; animation-duration: 34s; animation-delay: -8s; }
+.blob.c { width: 48vmax; height: 38vmax; left: 16vmax; bottom: -24vmax; background: #0f766e; opacity: .5; animation-name: drift-c; animation-duration: 40s; animation-delay: -20s; }
+.blob.d { width: 30vmax; height: 26vmax; right: 6vmax; bottom: 2vmax; background: #7c3aed; opacity: .35; animation-name: drift-b; animation-duration: 26s; animation-delay: -4s; }
+.blob.e { width: 26vmax; height: 22vmax; left: 30vmax; top: 18vmax; background: #0284c7; opacity: .32; animation-name: drift-c; animation-duration: 22s; animation-delay: -11s; }
+.blob.f { width: 22vmax; height: 18vmax; left: 4vmax; top: 46vmax; background: #db2777; opacity: .16; animation-name: drift-a; animation-duration: 31s; animation-delay: -15s; }
+@keyframes drift-a { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(9vmax, 6vmax) scale(1.12); } 100% { transform: translate(-5vmax, 10vmax) scale(.94); } }
+@keyframes drift-b { 0% { transform: translate(0, 0) scale(1.05); } 50% { transform: translate(-10vmax, 7vmax) scale(.92); } 100% { transform: translate(4vmax, -6vmax) scale(1.1); } }
+@keyframes drift-c { 0% { transform: translate(0, 0) rotate(0deg) scale(1); } 50% { transform: translate(7vmax, -8vmax) rotate(25deg) scale(1.15); } 100% { transform: translate(-8vmax, -2vmax) rotate(-15deg) scale(.95); } }
+
+/* aurora ribbons: long soft bands of light sweeping across, slowly changing colour */
+.ribbon {
+  position: absolute; left: -30vw; width: 160vw; height: 22vh; border-radius: 50%; filter: blur(40px); opacity: .22; mix-blend-mode: screen;
+  background: linear-gradient(90deg, transparent, #22d3ee 25%, #a78bfa 50%, #34d399 75%, transparent);
+  animation: sweep 24s ease-in-out infinite alternate, hue 30s linear infinite;
 }
+.ribbon.r1 { top: 12vh; transform: rotate(-9deg); }
+.ribbon.r2 { top: 58vh; height: 16vh; opacity: .14; animation-duration: 32s, 44s; animation-delay: -10s, -20s; transform: rotate(7deg); }
+@keyframes sweep { 0% { translate: -12vw 0; } 100% { translate: 12vw -6vh; } }
+@keyframes hue { to { filter: blur(40px) hue-rotate(360deg); } }
+
+/* bokeh: soft specks of light floating upwards */
+.bokeh { position: absolute; bottom: -40px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 70%); animation: rise linear infinite; }
+@keyframes rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: var(--o, .5); }
+  90% { opacity: var(--o, .5); }
+  100% { transform: translate(var(--dx, 40px), -112vh); opacity: 0; }
+}
+
+/* a gentle light that follows the pointer (desktop) */
+.glow { position: absolute; width: 46vmax; height: 46vmax; left: 0; top: 0; border-radius: 50%; opacity: 0; transition: opacity .8s;
+  background: radial-gradient(circle, rgba(56, 189, 248, .16), rgba(56, 189, 248, 0) 60%); will-change: transform; }
+.glow.on { opacity: 1; }
+
 .grain {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .06; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -62,8 +89,8 @@ button, input { font: inherit; color: inherit; }
 .rail {
   position: sticky; top: 120px; z-index: 5; /* above the window, so the hover labels aren't hidden behind it */
   flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px;
-  border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--stroke);
-  backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--stroke);
+  backdrop-filter: blur(12px) saturate(160%); -webkit-backdrop-filter: blur(12px) saturate(160%);
   box-shadow: 0 20px 50px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1);
 }
 .rail button {
@@ -82,8 +109,8 @@ button, input { font: inherit; color: inherit; }
 
 .window {
   flex: 1; min-width: 0; border-radius: 28px; padding: 26px 28px 30px;
-  background: rgba(16, 22, 36, 0.38); border: 1px solid var(--stroke);
-  backdrop-filter: blur(30px) saturate(150%); -webkit-backdrop-filter: blur(30px) saturate(150%);
+  background: rgba(12, 18, 32, 0.2); border: 1px solid var(--stroke);
+  backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%);
   box-shadow: 0 40px 90px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 .top { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
@@ -298,13 +325,18 @@ details.more[open] summary .chev { transform: rotate(90deg); }
   .group-head .count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .blob { animation: none; }
+  .blob, .ribbon, .bokeh { animation: none; }
+  .bokeh { display: none; }
   .fill, .rail .tip { transition: none; }
 }
 </style>
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="blob d"></div></div>
+<div class="aurora" id="aurora" aria-hidden="true">
+  <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="blob d"></div><div class="blob e"></div><div class="blob f"></div>
+  <div class="ribbon r1"></div><div class="ribbon r2"></div>
+  <div class="glow" id="glow"></div>
+</div>
 <div class="grain" aria-hidden="true"></div>
 
 <div class="shell">
@@ -367,6 +399,31 @@ const ago = s => { s = Math.max(0, s); return s < 90 ? 'just now' : s < 5400 ? `
 const until = s => { s = Math.max(0, s); return s < 90 ? 'in a minute' : s < 5400 ? `in ${Math.round(s / 60)} min` : `in ${Math.round(s / 3600)}h`; };
 const cap = s => String(s).replace(/(^|[_\s])\w/g, m => m.toUpperCase()).replace(/_/g, ' ');
 
+// ---- background life: bokeh specks and a glow that follows the pointer ------------------------
+(function background() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const aurora = document.getElementById('aurora');
+  const n = innerWidth < 760 ? 12 : 26;
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('span'); b.className = 'bokeh';
+    const size = 4 + Math.random() * (Math.random() < .2 ? 26 : 10);
+    b.style.cssText = `left:${Math.random() * 100}vw;width:${size}px;height:${size}px;animation-duration:${18 + Math.random() * 26}s;` +
+      `animation-delay:${-Math.random() * 40}s;--dx:${(Math.random() - .5) * 160}px;--o:${(.18 + Math.random() * .4).toFixed(2)}`;
+    aurora.append(b);
+  }
+  if (!matchMedia('(hover: hover)').matches) return;
+  const glow = document.getElementById('glow');
+  let tx = innerWidth / 2, ty = innerHeight / 2, x = tx, y = ty, running = false;
+  const step = () => {
+    x += (tx - x) * .06; y += (ty - y) * .06;
+    glow.style.transform = `translate(${x - glow.offsetWidth / 2}px, ${y - glow.offsetHeight / 2}px)`;
+    running = Math.abs(tx - x) + Math.abs(ty - y) > .5;
+    if (running) requestAnimationFrame(step);
+  };
+  addEventListener('pointermove', e => { tx = e.clientX; ty = e.clientY; glow.classList.add('on'); if (!running) { running = true; requestAnimationFrame(step); } }, { passive: true });
+  document.addEventListener('pointerleave', () => glow.classList.remove('on'));
+})();
+
 // Line icons (24×24, stroke = currentColor)
 const ICONS = {
   overview: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
@@ -390,7 +447,7 @@ const ICONS = {
   unlock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2', 'M7 11V7a5 5 0 0 1 9.9-1'],
   external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
 };
-const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server' };
+const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server', vps: 'server' };
 function icon(name) {
   const svg = S('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
   (ICONS[name] || ICONS.overview).forEach(d => svg.append(S('path', { d })));

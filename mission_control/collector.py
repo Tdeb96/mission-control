@@ -118,6 +118,9 @@ class Collector:
         self.store.save_metrics(pid, metrics, time.time())
         for label, res in checks:
             self.record(project, f"{pid}:{label}", label, res, 2)
+        keep = {f"{pid}:data"} | {f"{pid}:{label}" for label, _ in checks} \
+            | {f"{pid}:{check_label(c)}" for c in project.get("checks", [])}
+        self.store.drop_project_results_except(pid, keep)
 
     # ---- problems --------------------------------------------------------------------------------
     def record(self, project: dict, cid: str, label: str, res: Result, confirm: int) -> None:
