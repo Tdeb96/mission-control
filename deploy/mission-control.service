@@ -1,0 +1,17 @@
+# User service: ~/.config/systemd/user/mission-control.service
+# Install: cp deploy/mission-control.service ~/.config/systemd/user/ && systemctl --user enable --now mission-control
+[Unit]
+Description=Mission Control: landing page and health checks for every project
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/projects/mission-control
+# Secrets (Telegram bot, read-only Kraken key) and MC_ALLOWED_HOSTS live here, chmod 600, outside the repo.
+Environment=MC_ENV_FILE=%h/.config/mission-control/env
+# Localhost only. Tailscale Serve puts it on the tailnet at https://homeserverthijs.tailee828e.ts.net/
+ExecStart=%h/.local/bin/uv run python -m mission_control serve --host 127.0.0.1 --port 8100
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

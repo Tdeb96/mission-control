@@ -1,0 +1,95 @@
+# Everything Mission Control knows about. Adding a project = adding an entry here.
+#
+# Check types (see mission_control/checks.py):
+#   systemd  unit, user          service is running; restarts in the last 24h are flagged
+#   timer    unit, user, max_age_h   last run succeeded and is recent enough
+#   http     url, insecure, max_status, headers   page answers
+#   cert     path, warn_days     TLS certificate is not about to expire
+#   peer     ip                  device is online on the tailnet
+# A provider (mission_control/providers.py) adds key numbers and its own checks.
+
+projects:
+  - id: finance
+    name: Personal finance
+    where: home server
+    repo: Tdeb96/personal_finance
+    links:
+      - { label: Open, url: "https://homeserverthijs.tailee828e.ts.net:8000/" }
+    provider: finance
+    checks:
+      - { type: systemd, label: Web app, unit: finance-web.service, user: true }
+      - { type: http, label: API answers, url: "http://127.0.0.1:8000/api/meta" }
+      - { type: timer, label: Daily import, unit: finance-daily, user: true, max_age_h: 26 }
+      - { type: timer, label: Prices, unit: finance-prices, user: true, max_age_h: 1 }
+      - { type: timer, label: Backup, unit: finance-backup, user: true, max_age_h: 26 }
+
+  - id: trading
+    name: Memebox live trading
+    where: VPS
+    repo: Tdeb96/Memefactory
+    links:
+      - { label: Open, url: "https://money.sreuvers.nl" }
+    provider: whale
+    checks:
+      - { type: peer, label: VPS on tailnet, ip: 100.81.221.11 }
+      - { type: http, label: Public site, url: "https://money.sreuvers.nl", max_status: 499, interval: 300 }
+
+  - id: kraken
+    name: Kraken DCA
+    where: home server
+    repo: Tdeb96/kraken_dca
+    links:
+      - { label: Kraken, url: "https://pro.kraken.com" }
+    provider: kraken
+    checks:
+      - { type: systemd, label: Bot running, unit: kraken-dca.service }
+
+  - id: focus
+    name: Focus guard
+    where: home server
+    repo: null   # not on GitHub yet
+    links:
+      - { label: Open, url: "http://100.107.143.11:8787/" }
+      - { label: AdGuard, url: "http://100.107.143.11:3080/" }
+    provider: focus_guard
+    checks:
+      - { type: systemd, label: Service, unit: focus-guard.service, user: true }
+
+  - id: bloc
+    name: Bloc
+    where: Vercel
+    repo: Tdeb96/bloc
+    links:
+      - { label: Open, url: "https://bloc-lime.vercel.app" }
+      - { label: Training, url: "https://bloc-lime.vercel.app/fitness" }
+    checks:
+      - { type: http, label: Site up, url: "https://bloc-lime.vercel.app", interval: 300 }
+
+  - id: recipes
+    name: Recipes
+    where: Vercel
+    repo: Tdeb96/recipes_app
+    links:
+      - { label: Open, url: "https://recipes-app-ecru.vercel.app" }
+    checks:
+      - { type: http, label: Site up, url: "https://recipes-app-ecru.vercel.app", interval: 300 }
+
+  - id: tv
+    name: TV dashboard
+    where: home server
+    repo: null   # ~/homeassistant, not on GitHub yet
+    links:
+      - { label: Open, url: "https://thijsdb-home.duckdns.org:8123" }
+    checks:
+      - { type: http, label: Home Assistant, url: "https://127.0.0.1:8123/", insecure: true }
+      - { type: cert, label: Certificate, path: "~/homeassistant/acme/thijsdb-home.duckdns.org_ecc/fullchain.cer", warn_days: 20 }
+
+  - id: server
+    name: Home server
+    where: home server
+    repo: null
+    links: []
+    provider: host
+    checks:
+      - { type: systemd, label: Claude remote control, unit: claude-remote.service, user: true }
+      - { type: systemd, label: Tailscale, unit: tailscaled.service }

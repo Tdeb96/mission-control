@@ -1,0 +1,289 @@
+"""Per-project providers: key numbers for the tile, plus checks that need project knowledge.
+
+Each provider takes the context and returns (metrics, checks):
+  metrics: [{"label", "value", "sub"?, "tone"?}]  — tone is good / bad / None
+  checks:  [(label, Result)]
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import shutil
+import time
+import urllib.parse
+import urllib.request
+from typing import Any, Callable
+
+from .checks import FAIL, OK, WARN, Result, ago, run
+
+Metrics = list[dict[str, Any]]
+Checks = list[tuple[str, Result]]
+
+
+def get_json(url: str, headers: dict | None = None, timeout: float = 15) -> Any:
+    req = urllib.request.Request(url, headers={"User-Agent": "mission-control", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read())
+
+
+def money(value: float, unit: str = "kr", decimals: int = 0) -> str:
+    s = f"{abs(value):,.{decimals}f}".replace(",", " ")
+    sign = "−" if value < 0 else ""
+    return f"{sign}${s}" if unit == "$" else f"{sign}€{s}" if unit == "€" else f"{sign}{s} {unit}"
+
+
+def compact(value: float, unit: str = "kr") -> str:
+    """1 837 015 -> '1.84M kr', so big numbers fit a tile."""
+    a = abs(value)
+    body = f"{a / 1e6:.2f}M" if a >= 1e6 else f"{a / 1e3:.0f}k" if a >= 1e4 else f"{a:,.0f}".replace(",", "\u202f")
+    return ("−" if value < 0 else "") + f"{body} {unit}"
+
+
+def signed(value: float, unit: str = "kr", decimals: int = 0) -> str:
+    return ("+" if value >= 0 else "") + money(value, unit, decimals)
+
+
+def clip(text: Any, n: int = 160) -> str:
+    """Data from other machines is shown as plain text, and kept short."""
+    text = str(text or "")
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+# ---- personal finance --------------------------------------------------------------------------
+
+def finance(ctx) -> tuple[Metrics, Checks]:
+    base = "http://127.0.0.1:8000"
+    ov = get_json(f"{base}/api/overview")["kpi"]
+    kpis = {k["id"]: k for k in get_json(f"{base}/api/insights/kpis")["items"]}
+    log = get_json(f"{base}/api/import/log")
+    metrics: Metrics = [
+        {"label": "Net worth", "value": compact(ov["net_worth"]),
+         "sub": f"{'+' if ov['change_1m'] >= 0 else ''}{compact(ov['change_1m'])} last month"},
+    ]
+    if "savings_rate" in kpis:
+        k = kpis["savings_rate"]
+        metrics.append({"label": "Savings rate", "value": f"{k['value']:.0%}", "sub": "last 12 months",
+                        "tone": "good" if k.get("status") == "good" else None})
+    if "emergency" in kpis:
+        k = kpis["emergency"]
+        metrics.append({"label": "Emergency fund", "value": f"{k['value']:.1f} mo",
+                        "tone": "good" if k.get("status") == "good" else "bad" if k.get("status") == "bad" else None})
+    checks: Checks = []
+    if log:
+        last = time.mktime(time.strptime(log[0]["ts"], "%Y-%m-%d %H:%M:%S"))
+        days = (time.time() - last) / 86400
+        status = FAIL if days > 14 else WARN if days > 7 else OK
+        checks.append(("Latest import", Result(status, f"{log[0]['source']} import {ago(time.time() - last)}")))
+    return metrics, checks
+
+
+# ---- focus guard -------------------------------------------------------------------------------
+
+def focus_guard(ctx) -> tuple[Metrics, Checks]:
+    base = "http://100.107.143.11:8787"
+    st = get_json(f"{base}/api/status")
+    report = get_json(f"{base}/api/report")
+    today = report.get(time.strftime("%Y-%m-%d"), {})
+    minutes = {dev: sum(sites.values()) for dev, sites in (today.get("dns_minutes") or {}).items()}
+    top = sorted(((m, site) for sites in (today.get("dns_minutes") or {}).values() for site, m in sites.items()),
+                 reverse=True)[:3]
+    unlocked = st.get("unlocked_until") or {}
+    blocked = st.get("blocked") or {}
+    metrics: Metrics = [
+        {"label": "Tokens", "value": str(st["balance"]["total"]),
+         "sub": f"{st['balance']['free']} free · {st['balance']['earned']} earned"},
+        {"label": "Screen time today", "value": f"{sum(minutes.values())} min",
+         "sub": " · ".join(f"{clip(s, 20)} {m}m" for m, s in top) or "nothing yet"},
+        {"label": "Now", "value": "unlocked" if unlocked else "locked",
+         "sub": ", ".join(f"{d} until {time.strftime('%H:%M', time.localtime(t))}" for d, t in unlocked.items())
+                or ", ".join(d for d, b in blocked.items() if b) + " blocked",
+         "tone": "bad" if unlocked else "good"},
+    ]
+    return metrics, []
+
+
+# ---- Kraken DCA --------------------------------------------------------------------------------
+
+def _kraken(endpoint: str, data: dict | None = None) -> Any:
+    key, secret = os.environ.get("KRAKEN_READ_KEY"), os.environ.get("KRAKEN_READ_SECRET")
+    if not key or not secret:
+        raise RuntimeError("KRAKEN_READ_KEY / KRAKEN_READ_SECRET not set")
+    path = f"/0/private/{endpoint}"
+    payload = {"nonce": str(int(time.time() * 1000)), **(data or {})}
+    body = urllib.parse.urlencode(payload)
+    digest = hashlib.sha256((payload["nonce"] + body).encode()).digest()
+    sig = base64.b64encode(hmac.new(base64.b64decode(secret), path.encode() + digest, hashlib.sha512).digest())
+    req = urllib.request.Request("https://api.kraken.com" + path, data=body.encode(),
+                                 headers={"API-Key": key, "API-Sign": sig.decode(), "User-Agent": "mission-control"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        out = json.loads(resp.read())
+    if out.get("error"):
+        raise RuntimeError(f"Kraken: {out['error']}")
+    return out["result"]
+
+
+BUY_HOUR, BUY_GRACE_MIN = 4, 30   # the bot buys daily at 04:00
+
+
+def kraken(ctx) -> tuple[Metrics, Checks]:
+    since = time.time() - 31 * 86400
+    orders = [o for o in _kraken("ClosedOrders", {"start": int(since)})["closed"].values()
+              if o["status"] == "closed" and o["descr"]["type"] == "buy"]
+    orders.sort(key=lambda o: o["closetm"])
+    day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))  # noqa: E731
+    today, yesterday = day(time.time()), day(time.time() - 86400)
+    n_today = sum(day(o["closetm"]) == today for o in orders)
+    n_yesterday = sum(day(o["closetm"]) == yesterday for o in orders)
+    spent_30 = sum(float(o["cost"]) for o in orders if o["closetm"] >= time.time() - 30 * 86400)
+
+    balance = _kraken("Balance")
+    btc = float(balance.get("XXBT", 0)) + float(balance.get("XBT.F", 0))
+    price = float(get_json("https://api.kraken.com/0/public/Ticker?pair=XXBTZEUR")["result"]["XXBTZEUR"]["c"][0])
+
+    metrics: Metrics = [
+        {"label": "Bitcoin held", "value": money(btc * price, "€"), "sub": f"{btc:.5f} BTC at {money(price, '€')}"},
+    ]
+    eur = float(balance.get("ZEUR", 0))
+    per_day = float(orders[-1]["cost"]) if orders else 5.0
+    days_left = int(eur // per_day) if per_day else 0
+    metrics.append({"label": "Cash for buys", "value": money(eur, "€"), "sub": f"{days_left} days of buys",
+                    "tone": "bad" if days_left < 10 else None})
+    if orders:
+        last = orders[-1]
+        metrics.append({"label": "Last buy", "value": money(float(last["cost"]), "€", 2),
+                        "sub": f"{ago(time.time() - last['closetm'])} · {money(spent_30, '€')} in 30 days"})
+
+    lt = time.localtime()
+    past_buy_time = (lt.tm_hour, lt.tm_min) >= (BUY_HOUR, BUY_GRACE_MIN)
+    if n_today > 1:
+        res = Result(FAIL, f"bought {n_today}× today — a restart probably triggered an extra buy")
+    elif n_yesterday > 1 and not past_buy_time:
+        res = Result(FAIL, f"bought {n_yesterday}× yesterday")
+    elif past_buy_time and n_today == 0:
+        res = Result(FAIL, f"no buy today (due {BUY_HOUR:02d}:00)")
+    elif not past_buy_time and n_yesterday == 0:
+        res = Result(FAIL, "no buy yesterday")
+    else:
+        res = Result(OK, "one buy today" if n_today else "one buy yesterday")
+    cash = Result(FAIL if days_left < 3 else WARN if days_left < 10 else OK,
+                  f"{money(eur, '€')} on Kraken covers {days_left} more days")
+    return metrics, [("Exactly one buy a day", res), ("Cash for buys", cash)]
+
+
+# ---- Memebox trading (VPS, read through Tailscale SSH) -----------------------------------------
+
+VPS = "root@100.81.221.11"
+VPS_SCRIPT = r"""
+for p in health money livemoney alerts; do
+  echo "@@$p"; curl -s -m 15 "http://127.0.0.1:8765/api/$p"; echo
+done
+echo "@@units"; systemctl is-active claude-rc whale-orders whale-watchdog.timer
+"""
+
+
+def _vps_sections() -> dict[str, str]:
+    out = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", VPS, VPS_SCRIPT], timeout=60)
+    if "@@health" not in out:
+        raise RuntimeError("no answer from the VPS over Tailscale SSH")
+    sections, current = {}, None
+    for line in out.splitlines():
+        if line.startswith("@@"):
+            current = line[2:].strip()
+            sections[current] = ""
+        elif current:
+            sections[current] += line + "\n"
+    return sections
+
+
+def _loads(text: str) -> dict:
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else {}
+    except ValueError:
+        return {}
+
+
+def whale(ctx) -> tuple[Metrics, Checks]:
+    s = _vps_sections()
+    health, mon, live, alerts = (_loads(s.get(k, "")) for k in ("health", "money", "livemoney", "alerts"))
+    checks: Checks = []
+    metrics: Metrics = []
+
+    m = live.get("money") or {}
+    if m:
+        net = float(m.get("net_usd", 0))
+        metrics.append({"label": "Live result", "value": signed(net, "$"),
+                        "sub": f"{int(m.get('n', 0)):,} bets · gas {money(float(m.get('gas_usd', 0)), '$')}",
+                        "tone": "good" if net >= 0 else "bad"})
+    st = mon.get("status") or {}
+    if st:
+        px = float(st.get("eth_usd") or live.get("px_now") or 0)
+        bal = float(st.get("balance_eth", 0))
+        metrics.append({"label": "Wallet", "value": money(bal * px, "$"), "sub": f"{bal:.4f} ETH"})
+        left = float((st.get("budget_cover") or {}).get("left_to_lose_eth", 0))
+        metrics.append({"label": "Loss budget left", "value": money(left * px, "$"),
+                        "sub": " · ".join(clip(x, 24) for x in (st.get("strategies") or [])[:3]) or "no strategy"})
+        hb = st.get("heartbeat")
+        if hb:
+            age = time.time() - float(hb)
+            checks.append(("Trading engine heartbeat",
+                           Result(FAIL if age > 600 else WARN if age > 120 else OK, f"last beat {ago(age)}")))
+
+    if health:
+        errs = (health.get("sampler") or {}).get("errors", 0)
+        checks.append(("Dashboard health", Result(OK if health.get("ok") and not errs else WARN,
+                                                  "ok" if health.get("ok") and not errs else f"{errs} sampler errors")))
+    else:
+        checks.append(("Dashboard health", Result(FAIL, "dashboard did not answer")))
+
+    active = alerts.get("active") or []
+    if isinstance(active, list):
+        crit = [a for a in active if isinstance(a, dict) and a.get("severity") == "critical"]
+        warn = [a for a in active if isinstance(a, dict) and a.get("severity") == "warning"]
+        first = crit[0] if crit else warn[0] if warn else None
+        # The trading system's own alerts are research/parity findings: shown here, not paged.
+        checks.append(("Trading system alerts", Result(
+            WARN if active else OK,
+            f"{len(crit)} critical, {len(warn)} warnings" + (f" — {clip(first.get('title'), 120)}" if first else "")
+            if active else "none")))
+
+    states = s.get("units", "").split()
+    units = ["claude-rc", "whale-orders", "whale-watchdog.timer"]
+    down = [u for u, st_ in zip(units, states) if st_ != "active"]
+    checks.append(("VPS services", Result(WARN if down or len(states) < len(units) else OK,
+                                          f"not running: {', '.join(down)}" if down else "all running")))
+    return metrics, checks
+
+
+# ---- the home server itself --------------------------------------------------------------------
+
+def host(ctx) -> tuple[Metrics, Checks]:
+    du = shutil.disk_usage("/")
+    pct = du.used / du.total
+    mem = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in open("/proc/meminfo"))}
+    avail_gb = mem["MemAvailable"] / 1024 / 1024
+    load1 = float(open("/proc/loadavg").read().split()[0])
+    up = float(open("/proc/uptime").read().split()[0])
+    metrics: Metrics = [
+        {"label": "Disk", "value": f"{pct:.0%}", "sub": f"{du.free / 1e9:.0f} GB free",
+         "tone": "bad" if pct > 0.85 else None},
+        {"label": "Memory free", "value": f"{avail_gb:.1f} GB", "sub": f"load {load1:.2f}"},
+        {"label": "Up", "value": f"{up / 86400:.0f} days", "sub": "since " + time.strftime("%d %b", time.localtime(time.time() - up))},
+    ]
+    checks: Checks = [
+        ("Disk space", Result(FAIL if pct > 0.95 else WARN if pct > 0.85 else OK, f"{pct:.0%} used")),
+        ("Memory", Result(WARN if avail_gb < 0.3 else OK, f"{avail_gb:.1f} GB available")),
+    ]
+    return metrics, checks
+
+
+PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval in seconds)
+    "finance": (finance, 300),
+    "focus_guard": (focus_guard, 60),
+    "kraken": (kraken, 900),
+    "whale": (whale, 120),
+    "host": (host, 60),
+}

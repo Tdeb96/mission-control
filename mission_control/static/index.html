@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f5f2" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mission Control">
+<title>Mission Control</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23e8a33d' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23e8a33d'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f5f5f2; --panel: #ffffff; --line: #e3e3de; --text: #17181a; --muted: #6b6e73; --faint: #9a9da2;
+  --ok: #2f9e5b; --warn: #c98a12; --fail: #d2413a; --accent: #b86e0c; --chip: #efefea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0f12; --panel: #15181c; --line: #262a30; --text: #e9eaec; --muted: #9298a0; --faint: #61676f;
+    --ok: #3ec27a; --warn: #e8a33d; --fail: #f0605a; --accent: #e8a33d; --chip: #1e2228;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+}
+main { max-width: 1180px; margin: 0 auto; }
+a { color: inherit; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 18px; }
+h1 { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; margin: 0; color: var(--muted); font-weight: 600; }
+.updated { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.summary { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.summary .big { font-size: 28px; font-weight: 650; letter-spacing: -.01em; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--faint); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.fail { background: var(--fail); }
+.summary .dot { width: 14px; height: 14px; }
+.summary .dot.fail { box-shadow: 0 0 0 5px color-mix(in srgb, var(--fail) 22%, transparent); }
+
+.problems { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 22px; overflow: hidden; }
+.problem { display: grid; grid-template-columns: 10px 1fr auto; gap: 4px 12px; align-items: baseline; padding: 11px 14px; border-top: 1px solid var(--line); }
+.problem:first-child { border-top: 0; }
+.problem .dot { align-self: center; }
+.problem .title { font-weight: 600; }
+.problem .msg { grid-column: 2 / 4; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+.problem .when { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.problem.resolved { opacity: .55; }
+.problem.resolved .title { font-weight: 500; }
+.section-label { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 0 0 8px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+@media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 10px; display: flex; flex-direction: column; min-width: 0; }
+.tile.fail { border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
+.tile-head { display: flex; align-items: center; gap: 9px; }
+.tile-head h2 { font-size: 16px; margin: 0; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where { font-size: 11.5px; color: var(--muted); background: var(--chip); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 12px 14px; margin: 14px 0 6px; }
+.metric .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.metric .value { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric .value.good { color: var(--ok); } .metric .value.bad { color: var(--fail); }
+.metric .sub { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stale { font-size: 12px; color: var(--warn); margin-top: 4px; }
+
+.checks { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.checks li { display: grid; grid-template-columns: 8px minmax(0, auto) 1fr; gap: 9px; align-items: center; padding: 6px 0; font-size: 13.5px; }
+.checks .dot { width: 8px; height: 8px; }
+.checks .lbl { white-space: nowrap; }
+.checks .msg { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checks li.bad .msg { white-space: normal; text-align: left; grid-column: 2 / 4; margin-top: -4px; color: var(--text); }
+details.more summary { list-style: none; cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; display: flex; align-items: center; gap: 9px; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more[open] summary { color: var(--faint); }
+
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 10px; }
+.links a { text-decoration: none; font-size: 13.5px; font-weight: 550; padding: 7px 12px; border-radius: 8px; background: var(--chip); }
+.links a.primary { background: var(--text); color: var(--bg); }
+.links a:hover { filter: brightness(1.08); }
+.links .repo { margin-left: auto; font-weight: 450; color: var(--muted); background: none; padding-right: 2px; }
+.empty { color: var(--faint); font-size: 13px; padding: 4px 0; }
+.error { color: var(--fail); margin: 20px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mission Control</h1>
+    <span class="updated" id="updated"></span>
+  </header>
+  <div class="summary" id="summary"></div>
+  <div id="problems"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+// Everything from the server is inserted as text (textContent), never as HTML:
+// some of it comes from other machines (the VPS) and is not trusted.
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const ago = s => { s = Math.max(0, s); return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)} days ago`; };
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : null;
+
+function problemRow(p, now) {
+  const row = $('div', 'problem' + (p.resolved ? ' resolved' : ''));
+  row.append($('span', 'dot ' + (p.resolved ? 'ok' : p.severity)), $('span', 'title', p.title),
+    $('span', 'when', p.resolved ? `fixed ${ago(now - p.resolved)}` : `since ${ago(now - p.opened)}`),
+    $('span', 'msg', p.message));
+  return row;
+}
+
+function checkRow(c) {
+  const li = $('li', c.status === 'ok' ? '' : 'bad');
+  li.title = c.uptime_7d != null ? `${(c.uptime_7d * 100).toFixed(1)}% ok over 7 days` : '';
+  li.append($('span', 'dot ' + c.status), $('span', 'lbl', c.label), $('span', 'msg', c.message));
+  return li;
+}
+
+function tile(p, now) {
+  const t = $('section', 'tile ' + p.status);
+  const head = $('div', 'tile-head');
+  head.append($('span', 'dot ' + p.status), $('h2', null, p.name));
+  if (p.where) head.append($('span', 'where', p.where));
+  t.append(head);
+
+  const m = p.metrics;
+  if (m && m.items && m.items.length) {
+    const box = $('div', 'metrics');
+    for (const it of m.items.slice(0, 4)) {
+      const d = $('div', 'metric');
+      d.append($('div', 'label', it.label), $('div', 'value' + (it.tone ? ' ' + it.tone : ''), it.value));
+      if (it.sub) d.append($('div', 'sub', it.sub));
+      box.append(d);
+    }
+    t.append(box);
+    if (now - m.ts > 3600) t.append($('div', 'stale', `numbers from ${ago(now - m.ts)}`));
+  }
+
+  // Unhealthy checks are always visible; healthy ones fold into one line.
+  const bad = p.checks.filter(c => c.status !== 'ok');
+  const good = p.checks.filter(c => c.status === 'ok');
+  const list = $('ul', 'checks');
+  bad.forEach(c => list.append(checkRow(c)));
+  if (good.length) {
+    const li = $('li'); li.style.display = 'block';
+    const det = $('details', 'more');
+    const sum = $('summary');
+    sum.append($('span', 'dot ok'), document.createTextNode(`${good.length} check${good.length > 1 ? 's' : ''} ok`));
+    const inner = $('ul', 'checks'); inner.style.borderTop = '0'; inner.style.marginTop = '0';
+    good.forEach(c => inner.append(checkRow(c)));
+    det.append(sum, inner); li.append(det); list.append(li);
+  }
+  if (!p.checks.length) list.append($('li', 'empty', 'waiting for the first check…'));
+  t.append(list);
+
+  const links = $('div', 'links');
+  (p.links || []).forEach((l, i) => {
+    const url = safeUrl(l.url); if (!url) return;
+    const a = $('a', i === 0 ? 'primary' : '', l.label); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    links.append(a);
+  });
+  if (p.repo) {
+    const a = $('a', 'repo', 'GitHub ↗'); a.href = `https://github.com/${encodeURI(p.repo)}`; a.target = '_blank'; a.rel = 'noopener';
+    links.append(a);
+  }
+  if (links.children.length) t.append(links);
+  return t;
+}
+
+async function load() {
+  let data;
+  try {
+    const r = await fetch('/api/overview', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    data = await r.json();
+  } catch (e) {
+    document.getElementById('updated').textContent = 'offline — ' + e.message;
+    return;
+  }
+  const now = data.now;
+  const open = data.problems.filter(p => !p.resolved);
+  const fails = open.filter(p => p.severity === 'fail').length;
+
+  const sumEl = document.getElementById('summary'); sumEl.replaceChildren();
+  sumEl.append($('span', 'dot ' + (fails ? 'fail' : open.length ? 'warn' : 'ok')),
+    $('span', 'big', open.length ? `${open.length} problem${open.length > 1 ? 's' : ''}` : 'All systems go'));
+
+  const pr = document.getElementById('problems'); pr.replaceChildren();
+  const recent = data.problems.filter(p => !p.resolved || now - p.resolved < 86400);
+  if (recent.length) {
+    pr.append($('div', 'section-label', 'Problems'));
+    const box = $('div', 'problems');
+    recent.forEach(p => box.append(problemRow(p, now)));
+    pr.append(box);
+  }
+
+  const order = { fail: 0, warn: 1, ok: 2, unknown: 3 };
+  const projects = [...data.projects].sort((a, b) => (a.id === 'server') - (b.id === 'server') || order[a.status] - order[b.status]);
+  document.getElementById('grid').replaceChildren(...projects.map(p => tile(p, now)));
+  document.getElementById('updated').textContent = 'updated ' + new Date(now * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+load();
+setInterval(load, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
