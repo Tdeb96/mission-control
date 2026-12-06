@@ -345,7 +345,7 @@ def _hours(seconds: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
-PLAN_DUE = (6, 18)   # next week's plan should be in by Sunday 18:00 (weekday 6 = Sunday)
+PLAN_DUE_HOUR = 6   # the week's workouts should be in intervals.icu by Monday 06:00
 
 
 def training(ctx, project: dict) -> tuple[Metrics, Checks]:
@@ -391,8 +391,8 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         today_metric = {"label": "Today", "value": "rest", "sub": "nothing planned"}
     metrics: Metrics = [
         today_metric,
-        {"label": "This week", "value": f"{_hours(done_s)} / {_hours(planned_s)}",
-         "sub": f"load {done_load:.0f} of {planned_load:.0f}" if planned_load else f"{len(acts)} activities"},
+        {"label": "This week", "value": _hours(done_s),
+         "sub": f"of {_hours(planned_s)} planned · load {done_load:.0f}/{planned_load:.0f}" if planned_s else f"{len(acts)} activities"},
         {"label": "Form", "value": f"{form:+.0f}" if form is not None else "—",
          "sub": f"fitness {ctl:.0f} · fatigue {atl:.0f}" if ctl is not None else "no wellness data",
          "tone": None if form is None else "bad" if form < -30 else "good" if form > -10 else None},
@@ -418,17 +418,16 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
     })
 
     checks: Checks = []
-    # Is the coach doing its job? Next week's plan must exist by Sunday evening.
+    # Is the coach doing its job? A week must have its workouts by Monday 06:00.
     lt = time.localtime()
-    due = (lt.tm_wday, lt.tm_hour) >= PLAN_DUE
-    if next_week:
-        checks.append(("Coach: next week planned", Result(OK, f"{len(next_week)} workouts planned for next week")))
-    elif due:
-        checks.append(("Coach: next week planned", Result(FAIL, "no workouts in intervals.icu for next week — did the weekly coach run?")))
+    started = not (lt.tm_wday == 0 and lt.tm_hour < PLAN_DUE_HOUR)
+    if this_week:
+        checks.append(("Coach: this week planned", Result(OK, f"{len(this_week)} workouts this week")))
+    elif started:
+        checks.append(("Coach: this week planned", Result(FAIL, "no workouts in intervals.icu this week — did the weekly coach run?")))
     else:
-        checks.append(("Coach: next week planned", Result(OK, "due Sunday 18:00")))
-    checks.append(("Coach: this week planned", Result(OK if this_week else WARN,
-                                                      f"{len(this_week)} workouts this week" if this_week else "no workouts planned this week")))
+        checks.append(("Coach: this week planned", Result(OK, f"due Monday {PLAN_DUE_HOUR:02d}:00")))
+    checks.append(("Coach: next week", Result(OK, f"{len(next_week)} workouts planned" if next_week else "not planned yet")))
     newest = max((w.get("id", "") for w in wellness if w.get("ctl") is not None), default="")
     stale = (today - dt.date.fromisoformat(newest)).days if newest else 99
     checks.append(("Wellness synced", Result(OK if stale <= 1 else WARN, f"latest {newest or 'never'}")))

@@ -248,6 +248,8 @@ button, input { font: inherit; color: inherit; }
 .tday .mark.missed { border-color: rgba(251, 113, 133, .7); }
 .tday .mark.extra { border: 0; background: var(--blue); color: #04233a; }
 .tday .mark svg { width: 12px; height: 12px; }
+.project.wide { grid-column: span 2; }
+@media (max-width: 1080px) { .project.wide { grid-column: auto; } }
 .tday .w { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .coach { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); border: 1px solid var(--stroke); font-size: 13px; color: var(--muted); }
 .coach b { color: var(--text); display: block; font-size: 12px; margin-bottom: 2px; }
@@ -709,6 +711,8 @@ function checkRow(c) {
   return row;
 }
 
+const SPORT = { VirtualRide: 'Ride', Ride: 'Ride', GravelRide: 'Ride', MountainBikeRide: 'MTB', Run: 'Run', VirtualRun: 'Run', TrailRun: 'Trail', WeightTraining: 'Gym', Walk: 'Walk', Hike: 'Hike', Swim: 'Swim', Yoga: 'Yoga' };
+const sport = xs => [...new Set(xs.map(x => SPORT[x.type] || x.type || 'Other'))].join(' + ');
 // Mon–Sun: ring = planned, green = done, red ring = planned but missed, blue = done without a plan
 function trainingWeek(panel, now) {
   const strip = $('div', 'tweek');
@@ -717,8 +721,8 @@ function trainingWeek(panel, now) {
     const date = new Date(d.date + 'T12:00:00'), past = d.date < localToday;
     const cell = $('div', 'tday' + (d.date === localToday ? ' today' : ''));
     let cls = '', label = '';
-    if (d.done.length) { cls = d.planned.length ? 'done' : 'extra'; label = d.done.map(x => x.name).join(', '); }
-    else if (d.planned.length) { cls = past ? 'missed' : 'planned'; label = d.planned.map(x => x.name).join(', '); }
+    if (d.done.length) { cls = d.planned.length ? 'done' : 'extra'; label = sport(d.done); }
+    else if (d.planned.length) { cls = past ? 'missed' : 'planned'; label = sport(d.planned); }
     const mark = $('div', 'mark ' + cls); if (d.done.length) mark.append(icon('check'));
     cell.title = [d.planned.length ? 'Planned: ' + d.planned.map(x => x.name).join(', ') : '', d.done.length ? 'Done: ' + d.done.map(x => x.name).join(', ') : ''].filter(Boolean).join('\n') || 'Rest';
     cell.append($('div', 'dn', date.toLocaleDateString('en-GB', { weekday: 'short' })), mark, $('div', 'w', label || 'rest'));
@@ -730,7 +734,7 @@ function trainingWeek(panel, now) {
 }
 
 function projectCard(p, now) {
-  const card = $('section', 'card project ' + p.status); card.id = 'p-' + p.id;
+  const card = $('section', 'card project ' + p.status + (p.id === 'training' ? ' wide' : '')); card.id = 'p-' + p.id;
   const head = $('div', 'p-head'), name = $('div', 'name');
   name.append($('h4', null, p.name), $('div', 'where', p.where ? `Runs on ${p.where}` : ''));
   head.append(iconDot(PROJECT_ICON[p.id] || 'overview'), name, $('span', 'badge ' + p.status, WORD[p.status]));
