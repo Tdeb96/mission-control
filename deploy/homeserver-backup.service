@@ -1,0 +1,9 @@
+# User service + timer: nightly encrypted backup of the home server's app data (mission_control/backup.py)
+# Install: cp deploy/homeserver-backup.{service,timer} ~/.config/systemd/user/ && systemctl --user enable --now homeserver-backup.timer
+[Unit]
+Description=Home server backup: app databases, recipes, Home Assistant, secrets (encrypted, local + Google Drive)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/mission-control
+ExecStart=%h/.local/bin/uv run python -m mission_control.backup

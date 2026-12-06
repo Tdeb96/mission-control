@@ -127,6 +127,7 @@ projects:
     checks:
       - { type: systemd, label: Claude remote control, unit: claude-remote.service, user: true }
       - { type: systemd, label: Tailscale, unit: tailscaled.service }
+      - { type: timer, label: Backup (apps), unit: homeserver-backup, user: true, max_age_h: 26 }
 
   - id: vps
     group: systems
