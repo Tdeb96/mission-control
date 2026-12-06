@@ -70,13 +70,17 @@ projects:
   - id: training
     group: health
     name: Training
-    where: intervals.icu
-    repo: null
+    where: home server + intervals.icu
+    repo: Tdeb96/bloc
     links:
-      - { label: Calendar, url: "https://intervals.icu/calendar" }
-      - { label: Fitness, url: "https://intervals.icu/fitness" }
+      - { label: Calendar, url: "https://homeserverthijs.tailee828e.ts.net/training/#calendar" }
+      - { label: Progress, url: "https://homeserverthijs.tailee828e.ts.net/training/#progress" }
+      - { label: Records, url: "https://homeserverthijs.tailee828e.ts.net/training/#records" }
+      - { label: Goals, url: "https://homeserverthijs.tailee828e.ts.net/training/#goals" }
     provider: training
-    checks: []
+    checks:
+      - { type: systemd, label: Training app, unit: training-web.service, user: true }
+      - { type: http, label: Training app answers, url: "http://127.0.0.1:8400/api/status" }
 
   - id: reader
     group: mind

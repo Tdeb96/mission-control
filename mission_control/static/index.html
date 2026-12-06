@@ -273,20 +273,38 @@ button, input { font: inherit; color: inherit; }
 .stat .spark { margin-left: auto; width: 64px; height: 26px; flex: none; }
 .stat .k b { font-weight: 700; }
 
-/* ---- training week ------------------------------------------------------------------------- */
-.tweek { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 14px; }
-.tday { border-radius: 11px; padding: 7px 4px; text-align: center; border: 1px solid transparent; min-width: 0; }
-.tday.today { background: var(--glass-2); border-color: var(--stroke); }
-.tday .dn { font-size: 11px; color: var(--muted); }
-.tday .mark { width: 22px; height: 22px; border-radius: 50%; margin: 5px auto 3px; display: grid; place-items: center; border: 1.5px dashed var(--stroke); }
-.tday .mark.planned { border-color: rgba(255, 255, 255, .45); }
-.tday .mark.done { border: 0; background: var(--ok); color: #052e14; }
-.tday .mark.missed { border-color: rgba(251, 113, 133, .7); }
-.tday .mark.extra { border: 0; background: var(--blue); color: #04233a; }
-.tday .mark svg { width: 12px; height: 12px; }
+/* ---- training calendar (two weeks) ------------------------------------------------------- */
+.overview .tcal-card { grid-column: 1 / -1; }
+.tcal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 92px; gap: 5px; }
+.tcal .dn { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 0 4px; }
+.tcal .cell { min-height: 74px; border-radius: 11px; padding: 5px 5px 6px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .07); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tcal .cell.today { border-color: rgba(250, 204, 21, .6); background: rgba(250, 204, 21, .06); }
+.tcal .cell.past { opacity: .75; }
+.tcal .d { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.tcal .cell.today .d { color: var(--warn); }
+.tcal .ev { font-size: 11px; line-height: 1.25; padding: 2px 5px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+.tcal .ev.done { color: #06121f; font-weight: 700; text-shadow: none; }
+.tcal .ev.plan { border: 1px dashed rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .04); }
+.tcal .ev.missed { border: 1px dashed rgba(251, 113, 133, .7); color: #fecdd3; background: rgba(251, 113, 133, .08); }
+.tcal .ev.note { background: rgba(250, 204, 21, .12); color: #fde68a; border-color: rgba(250, 204, 21, .3); }
+.tcal .wk { border-radius: 11px; padding: 6px 8px; background: rgba(0, 0, 0, .15); border: 1px solid rgba(255, 255, 255, .06); font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.tcal .wk b { font-size: 14px; color: var(--text); }
+.tcal .wk .bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; margin-top: 3px; }
+.tcal .wk .bar i { display: block; height: 100%; background: var(--ok); }
+.project .tcal { margin-top: 14px; }
+@media (max-width: 760px) {
+  .tcal { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .tcal .wk { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+  .tcal .wk .bar { flex: 1; margin: 0 10px; }
+  .tcal .cell { min-height: 50px; padding: 4px 3px; }
+  .tcal .ev { font-size: 0; padding: 0; height: 6px; border-radius: 3px; }
+  .tcal .ev.note { display: none; }
+  .tcal .dn.wkh { display: none; }
+}
+
+/* ---- coach note ---------------------------------------------------------------------------- */
 .project.wide { grid-column: span 2; }
 @media (max-width: 1080px) { .project.wide { grid-column: auto; } }
-.tday .w { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .coach { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); border: 1px solid var(--stroke); font-size: 13px; color: var(--muted); }
 .coach b { color: var(--text); display: block; font-size: 12px; margin-bottom: 2px; }
 
@@ -420,6 +438,7 @@ details.more[open] summary .chev { transform: rotate(90deg); }
           <div class="legend" id="legend"></div>
         </div>
       </div>
+      <div class="card tcal-card" id="tcal-card"></div>
       <div class="card today-card" id="today-card">
         <div class="card-head"><h3>Today</h3><span class="aside" id="today-aside"></span></div>
         <div class="list" id="today"></div>
@@ -820,26 +839,52 @@ function checkRow(c) {
   return row;
 }
 
-const SPORT = { VirtualRide: 'Ride', Ride: 'Ride', GravelRide: 'Ride', MountainBikeRide: 'MTB', Run: 'Run', VirtualRun: 'Run', TrailRun: 'Trail', WeightTraining: 'Gym', Walk: 'Walk', Hike: 'Hike', Swim: 'Swim', Yoga: 'Yoga' };
-const sport = xs => [...new Set(xs.map(x => SPORT[x.type] || x.type || 'Other'))].join(' + ');
-// Mon–Sun: ring = planned, green = done, red ring = planned but missed, blue = done without a plan
-function trainingWeek(panel, now) {
-  const strip = $('div', 'tweek');
-  const localToday = (() => { const d = new Date(now * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
-  panel.week.forEach(d => {
-    const date = new Date(d.date + 'T12:00:00'), past = d.date < localToday;
-    const cell = $('div', 'tday' + (d.date === localToday ? ' today' : ''));
-    let cls = '', label = '';
-    if (d.done.length) { cls = d.planned.length ? 'done' : 'extra'; label = sport(d.done); }
-    else if (d.planned.length) { cls = past ? 'missed' : 'planned'; label = sport(d.planned); }
-    const mark = $('div', 'mark ' + cls); if (d.done.length) mark.append(icon('check'));
-    cell.title = [d.planned.length ? 'Planned: ' + d.planned.map(x => x.name).join(', ') : '', d.done.length ? 'Done: ' + d.done.map(x => x.name).join(', ') : ''].filter(Boolean).join('\n') || 'Rest';
-    cell.append($('div', 'dn', date.toLocaleDateString('en-GB', { weekday: 'short' })), mark, $('div', 'w', label || 'rest'));
-    strip.append(cell);
+const SPORT_COLOR = { ride: '#38bdf8', run: '#4ade80', strength: '#f472b6', cardio: '#fb923c', ski: '#a78bfa', hike: '#2dd4bf', swim: '#60a5fa', other: '#94a3b8' };
+const TRAINING_URL = 'https://homeserverthijs.tailee828e.ts.net/training/';
+const fmtDur = s => { const t = Math.round((s || 0) / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h${pad(m)}` : `${m}m`; };
+const localIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// This week and next: done (filled, by sport), planned (dashed), missed (red dashed), coach notes.
+function trainingCalendar(cal) {
+  const grid = $('div', 'tcal');
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(d => grid.append($('div', 'dn', d)));
+  const wh = $('div', 'dn wkh', 'Week'); grid.append(wh);
+  const today = localIso(new Date());
+  cal.weeks.slice(0, 2).forEach((w, wi) => {
+    cal.days.slice(wi * 7, wi * 7 + 7).forEach(d => {
+      const cell = $('a', 'cell' + (d.date === today ? ' today' : d.date < today ? ' past' : ''));
+      cell.href = `${TRAINING_URL}#calendar/${d.date.slice(0, 7)}`; cell.target = '_blank'; cell.rel = 'noopener'; cell.style.textDecoration = 'none';
+      cell.append($('span', 'd', String(Number(d.date.slice(8)))));
+      d.notes.forEach(n => cell.append($('div', 'ev note', '✎ ' + n)));
+      d.done.forEach(a => { const e = $('div', 'ev done', `${a.name} · ${fmtDur(a.secs)}`); e.style.background = SPORT_COLOR[a.sport] || SPORT_COLOR.other; cell.append(e); });
+      d.planned.filter(p => !p.done).forEach(p => { const missed = d.date < today; const e = $('div', 'ev ' + (missed ? 'missed' : 'plan'), `${p.name}${p.secs ? ' · ' + fmtDur(p.secs) : ''}`);
+        if (!missed) e.style.borderColor = SPORT_COLOR[p.sport] || SPORT_COLOR.other; cell.append(e); });
+      cell.title = [...d.done.map(a => `✓ ${a.name}`), ...d.planned.filter(p => !p.done).map(p => `${d.date < today ? '✗' : '○'} ${p.name}`), ...d.notes].join('\n') || 'Rest';
+      grid.append(cell);
+    });
+    const wk = $('div', 'wk');
+    wk.append($('b', null, fmtDur(w.done_secs)), $('span', null, w.planned_secs ? `of ${fmtDur(w.planned_secs)}` : wi ? 'not planned yet' : 'nothing planned'));
+    if (w.planned_secs) { const bar = $('div', 'bar'), i = $('i'); i.style.width = Math.min(100, Math.round(100 * w.done_secs / w.planned_secs)) + '%'; bar.append(i); wk.append(bar); }
+    grid.append(wk);
   });
-  const out = [strip];
+  return grid;
+}
+
+function trainingWeek(panel, now) {
+  const out = [];
+  if (panel.calendar) out.push(trainingCalendar(panel.calendar));
   if (panel.note) { const n = $('div', 'coach'); n.append($('b', null, "Coach's note"), document.createTextNode(panel.note)); out.push(n); }
   return out;
+}
+
+function renderTrainingCard() {
+  const box = document.getElementById('tcal-card'); box.replaceChildren();
+  const t = data.projects.find(p => p.id === 'training'), panel = t && t.panel;
+  box.classList.toggle('hidden', !(panel && panel.calendar));
+  if (!panel || !panel.calendar) return;
+  const head = $('div', 'card-head'); head.append($('h3', null, 'Training'));
+  const open = $('a', 'aside', 'Open Training ↗'); open.href = TRAINING_URL; open.target = '_blank'; open.rel = 'noopener'; open.style.textDecoration = 'none';
+  head.append(open); box.append(head, ...trainingWeek(panel));
 }
 
 function projectCard(p, now) {
@@ -860,7 +905,7 @@ function projectCard(p, now) {
     card.append(box);
     if (now - m.ts > 3600) card.append($('div', 'stale', `Numbers from ${ago(now - m.ts)}`));
   }
-  if (p.id === 'training' && p.panel && p.panel.week) card.append(...trainingWeek(p.panel, now));
+  if (p.id === 'training' && p.panel) card.append(...trainingWeek(p.panel, now));
 
   const checks = $('div', 'checks');
   const bad = p.checks.filter(c => c.status !== 'ok'), good = p.checks.filter(c => c.status === 'ok');
@@ -948,7 +993,7 @@ function render() {
   renderRail();
   renderSys();
   renderFocus();
-  if (view === 'overview') { renderReady(); renderStats(); renderDonut(); renderToday(); renderWeek(); renderBars(); }
+  if (view === 'overview') { renderReady(); renderStats(); renderDonut(); renderTrainingCard(); renderToday(); renderWeek(); renderBars(); }
   renderGroups();
   document.getElementById('foot').textContent = `Updated ${hhmm(data.now)} · refreshes every 30 s`;
 }

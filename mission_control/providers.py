@@ -7,6 +7,7 @@ Each provider takes the context and its project's entry from projects.yaml, and 
 from __future__ import annotations
 
 import base64
+import logging
 import hashlib
 import hmac
 import json
@@ -18,6 +19,8 @@ import urllib.request
 from typing import Any, Callable
 
 from .checks import FAIL, OK, WARN, Result, ago, run
+
+log = logging.getLogger(__name__)
 
 Metrics = list[dict[str, Any]]
 Checks = list[tuple[str, Result]]
@@ -345,6 +348,7 @@ def _hours(seconds: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
+TRAINING_APP = "http://127.0.0.1:8400"   # the Training app (Tdeb96/bloc) on this server
 PLAN_DUE_HOUR = 6   # the coach runs Sunday 21:00; the week's workouts must be in intervals.icu by Monday 06:00
 
 
@@ -411,7 +415,21 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
             "done": [{"name": clip(a.get("name") or a.get("type") or "Activity", 40), "type": a.get("type"),
                       "secs": a.get("moving_time"), "load": a.get("icu_training_load")} for a in acts if day(a) == str(d)],
         })
+    # Two-week calendar (this week and next), from the Training app so done/planned/missed match it exactly
+    calendar = None
+    try:
+        cal = get_json(f"{TRAINING_APP}/api/calendar?start={monday}&end={monday + dt.timedelta(days=13)}", timeout=10)
+        calendar = {
+            "days": [{"date": d["date"],
+                      "done": [{"name": clip(a["name"], 40), "sport": a["sport"], "secs": a["secs"]} for a in d["done"]],
+                      "planned": [{"name": clip(p["name"], 40), "sport": p["sport"], "secs": p["secs"], "done": p["done"]} for p in d["planned"]],
+                      "notes": [clip(n["name"], 60) for n in d["notes"]]} for d in cal["days"]],
+            "weeks": cal["weeks"],
+        }
+    except Exception as e:  # noqa: BLE001 — the tile still works without it
+        log.warning("training app calendar unavailable: %s", e)
     ctx.store.put(f"panel:{project['id']}", {
+        "calendar": calendar,
         "health": readiness(wellness, today),
         "week": week,
         "note": clip((notes[0].get("description") or notes[0].get("name") or "") if notes else "", 600),
