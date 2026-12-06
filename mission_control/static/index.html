@@ -114,7 +114,15 @@ button, input { font: inherit; color: inherit; }
   box-shadow: 0 40px 90px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 .top { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
-.top h1 { margin: 0 auto 0 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.sys { display: flex; gap: 8px; margin-right: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sys::-webkit-scrollbar { display: none; }
+.chip-sys { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px; border: 1px solid var(--stroke);
+  background: var(--glass); font-size: 12.5px; white-space: nowrap; cursor: pointer; color: var(--text); }
+.chip-sys:hover { background: var(--glass-2); }
+.chip-sys i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.chip-sys b { font-weight: 700; }
+.chip-sys span { color: var(--muted); }
+.top h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
 .time { font-size: 14px; font-weight: 600; color: var(--muted); }
 .bell { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--stroke); background: var(--glass); display: grid; place-items: center; cursor: pointer; }
 .bell .n { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 800; display: grid; place-items: center; background: var(--fail); color: #1a0710; }
@@ -185,7 +193,7 @@ button, input { font: inherit; color: inherit; }
 .overview .today-card { grid-column: 1 / 3; }
 .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
-.bars { display: flex; gap: 10px; height: 168px; }
+.bars { display: flex; gap: 8px; height: 132px; }
 .bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; }
 .track { position: relative; flex: 1; width: 100%; max-width: 36px; border-radius: 999px; background: rgba(255, 255, 255, .05); border: 1px solid var(--stroke); overflow: hidden; }
 .fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .14)); transition: height .6s cubic-bezier(.2, .8, .2, 1); }
@@ -236,6 +244,30 @@ button, input { font: inherit; color: inherit; }
 .mini .v { font-size: 17px; font-weight: 700; }
 .mini .k { font-size: 12px; color: var(--muted); }
 .mini .badge { margin-left: auto; }
+
+/* ---- readiness + body ------------------------------------------------------------------- */
+.ready-card { display: grid; grid-template-columns: 136px 1fr; gap: 6px 18px; align-items: center; }
+.ready-card .card-head { grid-column: 1 / 3; margin-bottom: 4px; }
+.rring { position: relative; width: 136px; height: 136px; }
+.rring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.rring .c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.rring .c b { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.rring .c span { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.rlabel { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+.rparts { display: flex; flex-direction: column; gap: 6px; }
+.rpart { display: grid; grid-template-columns: 86px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.rpart .n { color: var(--muted); }
+.rpart .meter { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); position: relative; }
+.rpart .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.rpart .meter:after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255, 255, 255, .35); }
+.rpart .v { font-weight: 700; white-space: nowrap; }
+.rpart .v small { color: var(--faint); font-weight: 500; margin-left: 4px; }
+.rhist { grid-column: 1 / 3; display: flex; gap: 3px; align-items: flex-end; height: 34px; margin-top: 10px; }
+.rhist i { flex: 1; border-radius: 3px 3px 1px 1px; min-height: 3px; background: rgba(255, 255, 255, .25); }
+.rhist i.today { outline: 1px solid rgba(255, 255, 255, .6); }
+.rhist-l { grid-column: 1 / 3; display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+.stat .spark { margin-left: auto; width: 64px; height: 26px; flex: none; }
+.stat .k b { font-weight: 700; }
 
 /* ---- training week ------------------------------------------------------------------------- */
 .tweek { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 14px; }
@@ -300,7 +332,7 @@ details.more[open] summary .chev { transform: rotate(90deg); }
 /* ---- smaller screens ----------------------------------------------------------------------- */
 @media (max-width: 1080px) {
   .overview { grid-template-columns: 1fr 1fr; }
-  .overview .bars-card, .overview .today-card { grid-column: 1 / 3; }
+  .overview .ready-card, .overview .today-card { grid-column: 1 / 3; }
 }
 @media (max-width: 760px) {
   body { padding: max(10px, env(safe-area-inset-top)) 10px 110px; }
@@ -312,12 +344,15 @@ details.more[open] summary .chev { transform: rotate(90deg); }
   .rail button { width: 40px; height: 40px; }
   .rail .tip { display: none; }
   .window { padding: 20px 14px 24px; border-radius: 24px; }
-  .top h1 { font-size: 24px; }
+  .top { flex-wrap: wrap; row-gap: 12px; }
+  .top h1 { font-size: 24px; margin-right: auto; }
+  .sys { order: 5; width: 100%; margin-right: 0; }
+  .chip-sys span { display: none; }   /* phone: name + status dot; details on the Systems tab */
   .time { display: none; }
   .focus { grid-template-columns: 1fr; }
   .focus > div + div { border-left: 0; border-top: 1px solid var(--stroke); }
   .overview { grid-template-columns: 1fr; }
-  .overview .bars-card, .overview .today-card { grid-column: auto; }
+  .overview .ready-card, .overview .today-card { grid-column: auto; }
   .stats { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .stats .stat { flex: 1 0 170px; }
   .donut-wrap { grid-template-columns: 120px 1fr; }
@@ -347,6 +382,7 @@ details.more[open] summary .chev { transform: rotate(90deg); }
   <main class="window">
     <div class="top">
       <h1>Mission Control</h1>
+      <div class="sys" id="sys"></div>
       <span class="badge unknown" id="state">Connecting…</span>
       <span class="time" id="clock"></span>
       <button class="bell" id="bell" type="button" aria-label="Problems"></button>
@@ -355,13 +391,10 @@ details.more[open] summary .chev { transform: rotate(90deg); }
     <section class="card focus hidden" id="focus" aria-label="Focus guard"></section>
 
     <section class="overview" id="overview">
-      <div class="card bars-card">
-        <div class="card-head"><h3>Uptime</h3><span class="aside">7 days</span></div>
-        <div class="bars" id="bars"></div>
-      </div>
+      <div class="card ready-card" id="ready"></div>
       <div class="stats" id="stats"></div>
       <div class="card">
-        <div class="card-head"><h3>Health</h3><span class="aside" id="checks-total"></span></div>
+        <div class="card-head"><h3>Systems</h3><span class="aside" id="checks-total"></span></div>
         <div class="donut-wrap">
           <div class="donut"><svg viewBox="0 0 120 120" id="donut"></svg><div class="center" id="donut-center"></div></div>
           <div class="legend" id="legend"></div>
@@ -376,7 +409,10 @@ details.more[open] summary .chev { transform: rotate(90deg); }
           <div class="card-head"><h3 id="month"></h3><span class="aside">problems per day</span></div>
           <div class="week" id="week"></div>
         </div>
-        <div class="card mini" id="server-mini"></div>
+        <div class="card bars-card">
+          <div class="card-head"><h3>Uptime</h3><span class="aside">7 days</span></div>
+          <div class="bars" id="bars"></div>
+        </div>
       </div>
     </section>
 
@@ -459,8 +495,6 @@ function icon(name) {
 }
 const iconDot = name => { const d = $('span', 'icon-dot'); d.append(icon(name)); return d; };
 
-// Headline numbers for the small stat cards: [project id, metric index, icon]
-const HEADLINES = [['finance', 0, 'wallet'], ['trading', 0, 'trend'], ['kraken', 0, 'coins']];
 const FOCUS_ID = 'focus';
 
 let data = null, view = (location.hash || '#overview').slice(1);
@@ -603,14 +637,75 @@ function renderBars() {
   });
 }
 
+const READY_COLOR = s => s == null ? 'rgba(255,255,255,.3)' : s >= 67 ? '#4ade80' : s >= 45 ? '#38bdf8' : s >= 30 ? '#facc15' : '#fb7185';
+const healthPanel = () => ((data.projects.find(p => p.id === 'training') || {}).panel || {}).health;
+
+function renderReady() {
+  const box = document.getElementById('ready'); box.replaceChildren();
+  const h = healthPanel();
+  const head = $('div', 'card-head'); head.append($('h3', null, 'Readiness'), $('span', 'aside', h && h.date ? (h.date === (d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)(new Date(data.now * 1000)) ? 'this morning' : 'yesterday') : ''));
+  box.append(head);
+  if (!h || h.score == null) { box.append($('div', 'empty', 'Waiting for HRV, resting HR and sleep from intervals.icu.')); box.style.display = 'block'; return; }
+  box.style.display = '';
+  const ring = $('div', 'rring'), svg = S('svg', { viewBox: '0 0 120 120' }), r = 50, C = 2 * Math.PI * r;
+  svg.append(S('circle', { cx: 60, cy: 60, r, fill: 'none', stroke: 'rgba(255,255,255,.08)', 'stroke-width': 11 }),
+    S('circle', { cx: 60, cy: 60, r, fill: 'none', stroke: READY_COLOR(h.score), 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': `${C * h.score / 100} ${C}` }));
+  const c = $('div', 'c'); c.append($('b', null, String(h.score)), $('span', null, 'of 100'));
+  ring.append(svg, c);
+  const right = $('div');
+  right.append($('div', 'rlabel', h.label));
+  const parts = $('div', 'rparts');
+  (h.parts || []).forEach(pt => {
+    const row = $('div', 'rpart'), meter = $('div', 'meter'), fill = $('i');
+    // centred meter: right of the line is better than your baseline, left is worse
+    const w = Math.min(50, Math.abs(pt.z) / 2.5 * 50);
+    fill.style.cssText = `${pt.z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:${pt.good ? '#4ade80' : pt.bad ? '#fb7185' : 'rgba(255,255,255,.45)'}`;
+    meter.append(fill);
+    const v = $('span', 'v', pt.label === 'Form' ? (pt.value > 0 ? '+' : '') + pt.value : String(Math.round(pt.value)));
+    if (pt.baseline != null) v.append($('small', null, `avg ${Math.round(pt.baseline)}`));
+    row.title = pt.label === 'Form' ? 'Fitness minus fatigue. Around −10 is normal training; far below means deep fatigue.' : `Compared with your 28-day average (${pt.baseline}).`;
+    row.append($('span', 'n', pt.label), meter, v);
+    parts.append(row);
+  });
+  right.append(parts);
+  const hist = $('div', 'rhist');
+  (h.history || []).forEach((d, i, all) => {
+    const bar = $('i', i === all.length - 1 ? 'today' : '');
+    bar.style.height = `${d.score == null ? 3 : Math.max(8, d.score)}%`;
+    bar.style.background = READY_COLOR(d.score); bar.style.opacity = d.score == null ? .3 : .75;
+    bar.title = `${d.date}: ${d.score ?? 'no data'}`;
+    hist.append(bar);
+  });
+  const labels = $('div', 'rhist-l'); labels.append($('span', null, '14 days ago'), $('span', null, 'today'));
+  box.append(ring, right, hist, labels);
+}
+
+function spark(values, color) {
+  const pts = values.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  const svg = S('svg', { viewBox: '0 0 64 26', class: 'spark', preserveAspectRatio: 'none' });
+  if (pts.length < 2) return svg;
+  const ys = pts.map(([, v]) => v), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1, n = values.length - 1 || 1;
+  const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${(i / n * 62 + 1).toFixed(1)},${(24 - (v - lo) / span * 22).toFixed(1)}`).join('');
+  svg.append(S('path', { d, fill: 'none', stroke: color, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  const [li, lv] = pts[pts.length - 1];
+  svg.append(S('circle', { cx: (li / n * 62 + 1).toFixed(1), cy: (24 - (lv - lo) / span * 22).toFixed(1), r: 2.2, fill: color }));
+  return svg;
+}
+
 function renderStats() {
   const box = document.getElementById('stats'); box.replaceChildren();
-  HEADLINES.forEach(([pid, i, ic]) => {
-    const p = data.projects.find(x => x.id === pid);
-    const m = p && p.metrics && p.metrics.items && p.metrics.items[i];
-    const card = $('div', 'card stat'), txt = $('div');
-    txt.append($('div', 'v' + (m && m.tone ? ' ' + m.tone : ''), m ? m.value : '—'), $('div', 'k', m ? `${m.label} · ${short(p)}` : (p ? short(p) : pid)));
-    card.append(iconDot(ic), txt);
+  const h = healthPanel(), hist = (h && h.history) || [];
+  const fmtH = x => x == null ? '—' : `${Math.floor(x)}h${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
+  const base = k => { const p = h && (h.parts || []).find(x => x.label === k); return p ? p.baseline : null; };
+  [
+    { icon: 'clock', v: fmtH(h && h.sleep_h), k: h && h.sleep_score ? ['Sleep · score ', String(Math.round(h.sleep_score))] : ['Sleep', ''], s: hist.map(d => d.sleep_h), c: '#a78bfa' },
+    { icon: 'heart', v: h && h.hrv ? `${Math.round(h.hrv)} ms` : '—', k: ['HRV · avg ', base('HRV') != null ? String(Math.round(base('HRV'))) : '—'], s: hist.map(d => d.hrv), c: '#4ade80' },
+    { icon: 'trend', v: h && h.rhr ? `${Math.round(h.rhr)} bpm` : '—', k: ['Resting HR · avg ', base('Resting HR') != null ? String(Math.round(base('Resting HR'))) : '—'], s: hist.map(d => d.rhr), c: '#fb7185' },
+  ].forEach(x => {
+    const card = $('div', 'card stat'), txt = $('div'), k = $('div', 'k', x.k[0]);
+    if (x.k[1]) k.append($('b', null, x.k[1]));
+    txt.append($('div', 'v', x.v), k);
+    card.append(iconDot(x.icon), txt, spark(x.s, x.c));
     box.append(card);
   });
 }
@@ -695,13 +790,6 @@ function renderWeek() {
     cell.append(dots);
     box.append(cell);
   }
-}
-
-function renderServerMini() {
-  const box = document.getElementById('server-mini'); box.replaceChildren();
-  const p = data.projects.find(x => x.id === 'server');
-  const txt = $('div'); txt.append($('div', 'v', `${Math.floor((data.now - data.boot) / 86400)} days`), $('div', 'k', 'Home server uptime'));
-  box.append(iconDot('server'), txt, $('span', 'badge ' + (p ? p.status : 'unknown'), WORD[p ? p.status : 'unknown']));
 }
 
 // ---- project cards ---------------------------------------------------------------------------
@@ -797,6 +885,35 @@ function renderGroups() {
   document.getElementById('groups').replaceChildren(...sections);
 }
 
+// ---- servers and VPN at a glance (top bar) -------------------------------------------------------
+function renderSys() {
+  const box = document.getElementById('sys'); box.replaceChildren();
+  const P = id => data.projects.find(p => p.id === id);
+  const metric = (p, label) => ((p && p.metrics && p.metrics.items) || []).find(m => m.label === label);
+  const chip = (status, name, detail, title) => {
+    const c = $('button', 'chip-sys'); c.type = 'button'; c.title = title || '';
+    const dot = $('i'); dot.style.background = COLOR[status] || COLOR.unknown;
+    c.append(dot, $('b', null, name)); if (detail) c.append($('span', null, detail));
+    c.addEventListener('click', () => { view = 'systems'; history.replaceState(null, '', '#systems'); render(); });
+    return c;
+  };
+  const home = P('server'), vps = P('vps');
+  if (home) {
+    const disk = metric(home, 'Disk'), up = metric(home, 'Up');
+    box.append(chip(home.status, 'Home server', [disk && `disk ${disk.value}`, up && `up ${up.value}`].filter(Boolean).join(' · '), WORD[home.status]));
+  }
+  if (vps) {
+    const disk = metric(vps, 'Disk'), mem = metric(vps, 'Memory free');
+    box.append(chip(vps.status, 'VPS', [disk && `disk ${disk.value}`, mem && `${mem.value} free`].filter(Boolean).join(' · '), WORD[vps.status]));
+  }
+  const t = home && home.panel && home.panel.tailnet;
+  if (t) {
+    const all = t.online === t.total, running = t.state === 'Running';
+    box.append(chip(!running ? 'fail' : all ? 'ok' : 'warn', 'VPN', running ? `${t.online}/${t.total} online` : t.state || 'down',
+      (t.peers || []).map(p => `${p.online ? '●' : '○'} ${p.name}`).join('\n')));
+  }
+}
+
 // ---- header + everything ---------------------------------------------------------------------
 function render() {
   if (!data) return;
@@ -809,8 +926,9 @@ function render() {
   if (open.length) bell.append($('span', 'n' + (fails ? '' : ' warn'), String(open.length)));
   document.getElementById('overview').classList.toggle('hidden', view !== 'overview');
   renderRail();
+  renderSys();
   renderFocus();
-  if (view === 'overview') { renderBars(); renderStats(); renderDonut(); renderToday(); renderWeek(); renderServerMini(); }
+  if (view === 'overview') { renderReady(); renderStats(); renderDonut(); renderToday(); renderWeek(); renderBars(); }
   renderGroups();
   document.getElementById('foot').textContent = `Updated ${hhmm(data.now)} · refreshes every 30 s`;
 }

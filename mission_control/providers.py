@@ -345,8 +345,7 @@ def _hours(seconds: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
-PLAN_DUE_HOUR = 6           # the week's workouts must be in intervals.icu by Monday 06:00 (red)
-PLAN_WARN_SUNDAY_HOUR = 20  # the coach aims for Sunday 20:00 (yellow if not)
+PLAN_DUE_HOUR = 6   # the coach runs Sunday 21:00; the week's workouts must be in intervals.icu by Monday 06:00
 
 
 def training(ctx, project: dict) -> tuple[Metrics, Checks]:
@@ -359,7 +358,7 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
     next_monday = monday + dt.timedelta(days=7)
     events = _intervals(f"/events?oldest={monday}&newest={next_monday + dt.timedelta(days=6)}")
     acts = _intervals(f"/activities?oldest={monday}&newest={today}")
-    wellness = _intervals(f"/wellness?oldest={today - dt.timedelta(days=6)}&newest={today}")
+    wellness = _intervals(f"/wellness?oldest={today - dt.timedelta(days=42)}&newest={today}")
 
     day = lambda x: str(x.get("start_date_local") or "")[:10]  # noqa: E731
     workouts = [e for e in events if e.get("category") == "WORKOUT"]
@@ -413,6 +412,7 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
                       "secs": a.get("moving_time"), "load": a.get("icu_training_load")} for a in acts if day(a) == str(d)],
         })
     ctx.store.put(f"panel:{project['id']}", {
+        "health": readiness(wellness, today),
         "week": week,
         "note": clip((notes[0].get("description") or notes[0].get("name") or "") if notes else "", 600),
         "next_week_planned": len(next_week),
@@ -428,17 +428,81 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         checks.append(("Coach: this week planned", Result(FAIL, "no workouts in intervals.icu this week — did the weekly coach run?")))
     else:
         checks.append(("Coach: this week planned", Result(OK, f"due Monday {PLAN_DUE_HOUR:02d}:00")))
-    # The coach is asked to have next week ready by Sunday 20:00: missing then is a quiet warning,
-    # missing on Monday 06:00 is the red "this week planned" failure above.
-    late = lt.tm_wday == 6 and lt.tm_hour >= PLAN_WARN_SUNDAY_HOUR
-    checks.append(("Coach: next week", Result(
-        OK if next_week or not late else WARN,
-        f"{len(next_week)} workouts planned" if next_week
-        else f"not in intervals.icu yet (due Sunday {PLAN_WARN_SUNDAY_HOUR}:00)" if late else "not planned yet")))
+    # The coach runs Sunday 21:00; next week is informational until Monday 06:00 (the red check above).
+    checks.append(("Coach: next week", Result(OK, f"{len(next_week)} workouts planned" if next_week else "not planned yet (coach runs Sunday 21:00)")))
     newest = max((w.get("id", "") for w in wellness if w.get("ctl") is not None), default="")
     stale = (today - dt.date.fromisoformat(newest)).days if newest else 99
     checks.append(("Wellness synced", Result(OK if stale <= 1 else WARN, f"latest {newest or 'never'}")))
     return metrics, checks
+
+
+# ---- readiness: a transparent score against your own 28-day baseline ----------------------------------
+
+READINESS_PARTS = [  # (wellness field, label, weight, higher is better)
+    ("hrv", "HRV", 0.40, True),
+    ("restingHR", "Resting HR", 0.25, False),
+    ("sleepScore", "Sleep score", 0.20, True),
+]
+FORM_WEIGHT = 0.15
+
+
+def _score_day(rows: dict, day, baseline_days: int = 28) -> dict | None:
+    """Readiness for one day, from that day's numbers vs the 28 days before it. ~50 is a normal day."""
+    import datetime as dt
+    import statistics
+    today = rows.get(str(day))
+    if not today:
+        return None
+    past = [rows[str(day - dt.timedelta(days=i))] for i in range(1, baseline_days + 1) if str(day - dt.timedelta(days=i)) in rows]
+    parts, total, weights = [], 0.0, 0.0
+    for field, label, weight, higher in READINESS_PARTS:
+        value = today.get(field)
+        hist = [r[field] for r in past if r.get(field) not in (None, 0)]
+        if value in (None, 0) or len(hist) < 7:
+            continue
+        mean, sd = statistics.fmean(hist), statistics.pstdev(hist) or 1.0
+        z = (value - mean) / sd * (1 if higher else -1)
+        z = max(-2.5, min(2.5, z))
+        total += weight * z; weights += weight
+        parts.append({"label": label, "value": value, "baseline": round(mean, 1), "z": round(z, 2),
+                      "good": z >= 0.3, "bad": z <= -0.7})
+    ctl, atl = today.get("ctl"), today.get("atl")
+    if ctl is not None and atl is not None:
+        form = ctl - atl
+        z = max(-2.0, min(1.0, (form + 10) / 10))   # form -10 is neutral; -30 pulls hard; above 0 helps a little
+        total += FORM_WEIGHT * z; weights += FORM_WEIGHT
+        parts.append({"label": "Form", "value": round(form), "baseline": None, "z": round(z, 2), "good": z >= 0.3, "bad": z <= -0.7})
+    if weights < 0.4:   # not enough data to say anything
+        return None
+    score = round(max(0, min(100, 50 + 18 * total / weights)))
+    return {"score": score, "parts": parts}
+
+
+def readiness(wellness: list, today) -> dict:
+    import datetime as dt
+    rows = {w.get("id"): w for w in wellness if w.get("id")}
+    day = today
+    result = _score_day(rows, day)
+    if result is None:   # last night's numbers not in yet: use yesterday
+        day = today - dt.timedelta(days=1)
+        result = _score_day(rows, day)
+    history = []
+    for i in range(13, -1, -1):
+        d = today - dt.timedelta(days=i)
+        r = rows.get(str(d)) or {}
+        sc = _score_day(rows, d)
+        history.append({"date": str(d), "score": sc["score"] if sc else None, "hrv": r.get("hrv"), "rhr": r.get("restingHR"),
+                        "sleep_h": round(r["sleepSecs"] / 3600, 2) if r.get("sleepSecs") else None,
+                        "sleep_score": r.get("sleepScore"), "steps": r.get("steps")})
+    if result is None:
+        return {"score": None, "history": history}
+    s = result["score"]
+    label = "Ready to train hard" if s >= 67 else "Normal day" if s >= 45 else "Go easy" if s >= 30 else "Rest day"
+    last = rows.get(str(day)) or {}
+    return {"score": s, "label": label, "date": str(day), "parts": result["parts"], "history": history,
+            "sleep_h": round(last["sleepSecs"] / 3600, 2) if last.get("sleepSecs") else None,
+            "sleep_score": last.get("sleepScore"), "hrv": last.get("hrv"), "rhr": last.get("restingHR"),
+            "steps": (rows.get(str(today)) or {}).get("steps")}
 
 
 # ---- Vercel apps -------------------------------------------------------------------------------
@@ -508,6 +572,18 @@ def host(ctx, project: dict) -> tuple[Metrics, Checks]:
         ("Disk space", Result(FAIL if pct > 0.95 else WARN if pct > 0.85 else OK, f"{pct:.0%} used")),
         ("Memory", Result(WARN if avail_gb < 0.3 else OK, f"{avail_gb:.1f} GB available")),
     ]
+    # The tailnet (VPN) as this server sees it: which devices are online right now
+    ts = json.loads(run(["tailscale", "status", "--json"]) or "{}")
+    me = ts.get("Self") or {}
+    peers = [{"name": clip(p.get("HostName"), 30), "online": bool(p.get("Online")), "tags": p.get("Tags") or []}
+             for p in (ts.get("Peer") or {}).values()]
+    ctx.store.put(f"panel:{project['id']}", {
+        "tailnet": {"state": ts.get("BackendState"), "self_online": bool(me.get("Online", ts.get("BackendState") == "Running")),
+                    "peers": peers, "online": sum(p["online"] for p in peers) + 1, "total": len(peers) + 1},
+    })
+    checks.append(("Tailnet", Result(OK if ts.get("BackendState") == "Running" else FAIL,
+                                     f"{sum(p['online'] for p in peers) + 1} of {len(peers) + 1} devices online"
+                                     if ts.get("BackendState") == "Running" else f"Tailscale is {ts.get('BackendState') or 'not answering'}")))
     return metrics, checks
 
 
