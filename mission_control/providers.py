@@ -62,18 +62,42 @@ def finance(ctx, project: dict) -> tuple[Metrics, Checks]:
     ov = get_json(f"{base}/api/overview")["kpi"]
     kpis = {k["id"]: k for k in get_json(f"{base}/api/insights/kpis")["items"]}
     log = get_json(f"{base}/api/import/log")
+    budget = get_json(f"{base}/api/insights/budget")
+    cash = get_json(f"{base}/api/insights/cashflow")
+    fire = get_json(f"{base}/api/fire")
+    nw = get_json(f"{base}/api/networth")
+
+    prev12 = ov["net_worth"] - ov["change_12m"]
     metrics: Metrics = [
         {"label": "Net worth", "value": compact(ov["net_worth"]),
          "sub": f"{'+' if ov['change_1m'] >= 0 else ''}{compact(ov['change_1m'])} last month"},
+        {"label": "Last 12 months", "value": ("+" if ov["change_12m"] >= 0 else "") + compact(ov["change_12m"]),
+         "sub": f"{ov['change_12m'] / prev12:+.0%} net worth" if prev12 > 0 else "", "tone": "good" if ov["change_12m"] >= 0 else "bad"},
     ]
     if "savings_rate" in kpis:
-        k = kpis["savings_rate"]
-        metrics.append({"label": "Savings rate", "value": f"{k['value']:.0%}", "sub": "last 12 months",
-                        "tone": "good" if k.get("status") == "good" else None})
-    if "emergency" in kpis:
-        k = kpis["emergency"]
-        metrics.append({"label": "Emergency fund", "value": f"{k['value']:.1f} mo",
-                        "tone": "good" if k.get("status") == "good" else "bad" if k.get("status") == "bad" else None})
+        metrics.append({"label": "Savings rate", "value": f"{kpis['savings_rate']['value']:.0%}",
+                        "sub": f"{compact(cash.get('saved') or 0)} saved in 12 months",
+                        "tone": "good" if kpis["savings_rate"].get("status") == "good" else None})
+    spent, usual = budget.get("total") or 0, budget.get("avg_total") or 0
+    over = sorted((l for l in budget.get("lines") or [] if (l.get("diff") or 0) > 0), key=lambda l: -l["diff"])
+    metrics.append({"label": f"Spent in {time.strftime('%b', time.strptime(budget['month'], '%Y-%m'))}" if budget.get("month") else "Spent last month",
+                    "value": compact(spent),
+                    "sub": (f"{(spent - usual) / usual:+.0%} vs usual" if usual else "") + (f" · {clip(over[0]['category'], 18)} +{compact(over[0]['diff'])}" if over else ""),
+                    "tone": "bad" if usual and spent > usual * 1.15 else "good" if usual and spent < usual * 0.9 else None})
+    inv = fire.get("investments_now")
+    if inv:
+        ret = kpis.get("return", {}).get("value")
+        metrics.append({"label": "Investments", "value": compact(inv), "sub": f"{ret:+.1%} return, 12 months" if ret is not None else ""})
+    scen = next((x for x in fire.get("scenarios") or [] if x.get("rate") == 0.04 and x.get("with_mortgage")), None) or (fire.get("scenarios") or [None])[0]
+    if scen and scen.get("fire_month"):
+        metrics.append({"label": "Financial freedom", "value": scen["fire_month"][:4],
+                        "sub": f"{scen.get('progress_now', 0):.0%} of the way, at today's pace"})
+
+    # net worth over the last 24 months for the tile's chart
+    months = nw.get("months") or []
+    totals = [sum((nw["buckets"][b][i] or 0) for b in nw["buckets"]) for i in range(len(months))]
+    ctx.store.put(f"panel:{project['id']}", {"nw": [{"m": m, "v": round(v)} for m, v in zip(months[-24:], totals[-24:])]})
+
     checks: Checks = []
     if log:
         last = time.mktime(time.strptime(log[0]["ts"], "%Y-%m-%d %H:%M:%S"))

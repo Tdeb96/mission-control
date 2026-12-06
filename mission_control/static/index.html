@@ -302,8 +302,15 @@ button, input { font: inherit; color: inherit; }
   .tcal .dn.wkh { display: none; }
 }
 
+.nwchart { margin-top: 14px; }
+.nwsvg { width: 100%; height: 90px; display: block; }
+.nwl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--faint); margin-top: 4px; gap: 8px; }
+.nwl span:nth-child(2) { color: var(--muted); }
+@media (max-width: 760px) { .nwl span:nth-child(2) { display: none; } }
+
 /* ---- coach note ---------------------------------------------------------------------------- */
 .project.wide { grid-column: span 2; }
+.project.wide .metric .s { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 @media (max-width: 1080px) { .project.wide { grid-column: auto; } }
 .coach { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); border: 1px solid var(--stroke); font-size: 13px; color: var(--muted); }
 .coach b { color: var(--text); display: block; font-size: 12px; margin-bottom: 2px; }
@@ -853,7 +860,7 @@ function trainingCalendar(cal) {
   cal.weeks.slice(0, 2).forEach((w, wi) => {
     cal.days.slice(wi * 7, wi * 7 + 7).forEach(d => {
       const cell = $('a', 'cell' + (d.date === today ? ' today' : d.date < today ? ' past' : ''));
-      cell.href = `${TRAINING_URL}#calendar/${d.date.slice(0, 7)}`; cell.target = '_blank'; cell.rel = 'noopener'; cell.style.textDecoration = 'none';
+      cell.href = `${TRAINING_URL}#calendar/${d.date.slice(0, 7)}/${d.date}`; cell.target = '_blank'; cell.rel = 'noopener'; cell.style.textDecoration = 'none';
       cell.append($('span', 'd', String(Number(d.date.slice(8)))));
       d.notes.forEach(n => cell.append($('div', 'ev note', '✎ ' + n)));
       d.done.forEach(a => { const e = $('div', 'ev done', `${a.name} · ${fmtDur(a.secs)}`); e.style.background = SPORT_COLOR[a.sport] || SPORT_COLOR.other; cell.append(e); });
@@ -868,6 +875,23 @@ function trainingCalendar(cal) {
     grid.append(wk);
   });
   return grid;
+}
+
+// Net worth, last 24 months: a soft area line with first / last labels
+function netWorthChart(series) {
+  const box = $('div', 'nwchart');
+  const W = 600, H = 90, vals = series.map(x => x.v), lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+  const X = i => i / (series.length - 1) * W, Y = v => 8 + (H - 16) * (1 - (v - lo) / span);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'nwsvg' });
+  const line = series.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join('');
+  const defs = S('defs', {}), g = S('linearGradient', { id: 'nwg', x1: 0, x2: 0, y1: 0, y2: 1 });
+  g.append(S('stop', { offset: 0, 'stop-color': '#38bdf8', 'stop-opacity': .35 }), S('stop', { offset: 1, 'stop-color': '#38bdf8', 'stop-opacity': 0 })); defs.append(g);
+  svg.append(defs, S('path', { d: `${line}L${W},${H}L0,${H}Z`, fill: 'url(#nwg)' }), S('path', { d: line, fill: 'none', stroke: '#38bdf8', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }));
+  const fmt = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v / 1e3) + 'k') + ' kr';
+  const mon = m => new Date(m + '-15').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
+  const labels = $('div', 'nwl'); labels.append($('span', null, `${mon(series[0].m)} · ${fmt(series[0].v)}`), $('span', null, 'Net worth, 24 months'), $('span', null, `${mon(series[series.length - 1].m)} · ${fmt(series[series.length - 1].v)}`));
+  box.append(svg, labels);
+  return box;
 }
 
 function trainingWeek(panel, now) {
@@ -888,7 +912,7 @@ function renderTrainingCard() {
 }
 
 function projectCard(p, now) {
-  const card = $('section', 'card project ' + p.status + (p.id === 'training' ? ' wide' : '')); card.id = 'p-' + p.id;
+  const card = $('section', 'card project ' + p.status + (['training', 'finance'].includes(p.id) ? ' wide' : '')); card.id = 'p-' + p.id;
   const head = $('div', 'p-head'), name = $('div', 'name');
   name.append($('h4', null, p.name), $('div', 'where', p.where ? `Runs on ${p.where}` : ''));
   head.append(iconDot(PROJECT_ICON[p.id] || 'overview'), name, $('span', 'badge ' + p.status, WORD[p.status]));
@@ -896,7 +920,7 @@ function projectCard(p, now) {
   const m = p.metrics;
   if (m && m.items && m.items.length) {
     const box = $('div', 'metrics');
-    m.items.slice(0, 4).forEach(it => {
+    m.items.slice(0, p.id === 'finance' ? 6 : 4).forEach(it => {
       const d = $('div', 'metric');
       d.append($('div', 'k', it.label), $('div', 'v' + (it.tone ? ' ' + it.tone : ''), it.value));
       if (it.sub) d.append($('div', 's', it.sub));
@@ -906,6 +930,7 @@ function projectCard(p, now) {
     if (now - m.ts > 3600) card.append($('div', 'stale', `Numbers from ${ago(now - m.ts)}`));
   }
   if (p.id === 'training' && p.panel) card.append(...trainingWeek(p.panel, now));
+  if (p.id === 'finance' && p.panel && p.panel.nw && p.panel.nw.length > 2) card.append(netWorthChart(p.panel.nw));
 
   const checks = $('div', 'checks');
   const bad = p.checks.filter(c => c.status !== 'ok'), good = p.checks.filter(c => c.status === 'ok');
