@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .collector import Collector
+from .collector import DIGEST_HOUR, Collector
 
 STATIC = Path(__file__).parent / "static"
 # Host header must be one we serve under (blocks DNS rebinding from other sites).
@@ -55,12 +55,18 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
             statuses = {c["status"] for c in checks}
             projects.append({
                 "id": p["id"], "name": p["name"], "where": p.get("where"), "repo": p.get("repo"),
+                "group": p.get("group"),
                 "links": p.get("links", []),
                 "status": "fail" if "fail" in statuses else "warn" if "warn" in statuses else "ok" if checks else "unknown",
                 "checks": checks, "metrics": metrics.get(p["id"]),
                 "open_problems": sum(1 for x in problems if x["project"] == p["id"] and x["resolved"] is None),
             })
-        return {"now": now, "projects": projects, "problems": problems}
+        boot = now - float(open("/proc/uptime").read().split()[0])
+        lt = time.localtime(now)
+        digest = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, DIGEST_HOUR, 0, 0, 0, 0, -1))
+        if digest <= now:
+            digest += 86400
+        return {"now": now, "boot": boot, "groups": collector.config.get("groups", []), "next_digest": digest, "projects": projects, "problems": problems}
 
     @app.get("/")
     def index():

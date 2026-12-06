@@ -34,7 +34,7 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()   # one connection, many threads: reads lock too
 
     # ---- check results -------------------------------------------------------------------------
     def save_result(self, check_id: str, project: str, label: str, status: str, message: str,
@@ -50,7 +50,8 @@ class Store:
             return streak
 
     def results(self) -> list[dict]:
-        rows = self.conn.execute("SELECT * FROM results").fetchall()
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM results").fetchall()
         return [{**dict(r), "detail": json.loads(r["detail"] or "{}")} for r in rows]
 
     def drop_results_except(self, check_ids: set[str]) -> None:
@@ -63,8 +64,9 @@ class Store:
                                       (time.time(), cid))
 
     def uptime(self, since: float) -> dict[str, float]:
-        rows = self.conn.execute(
-            "SELECT check_id, AVG(status='ok') FROM history WHERE ts>=? GROUP BY check_id", (since,)).fetchall()
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT check_id, AVG(status='ok') FROM history WHERE ts>=? GROUP BY check_id", (since,)).fetchall()
         return {r[0]: r[1] for r in rows}
 
     def prune(self) -> None:
@@ -75,8 +77,9 @@ class Store:
 
     # ---- problems ------------------------------------------------------------------------------
     def open_problem(self, check_id: str) -> Optional[sqlite3.Row]:
-        return self.conn.execute(
-            "SELECT * FROM problems WHERE check_id=? AND resolved IS NULL", (check_id,)).fetchone()
+        with self.lock:
+            return self.conn.execute(
+                "SELECT * FROM problems WHERE check_id=? AND resolved IS NULL", (check_id,)).fetchone()
 
     def create_problem(self, check_id: str, project: str, severity: str, title: str, message: str,
                        ts: float) -> int:
@@ -92,9 +95,10 @@ class Store:
             self.conn.execute(f"UPDATE problems SET {cols} WHERE id=?", (*fields.values(), pid))
 
     def problems(self, since: float) -> list[dict]:
-        rows = self.conn.execute(
-            "SELECT * FROM problems WHERE resolved IS NULL OR resolved>=? ORDER BY resolved IS NOT NULL, opened DESC",
-            (since,)).fetchall()
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT * FROM problems WHERE resolved IS NULL OR resolved>=? ORDER BY resolved IS NOT NULL, opened DESC",
+                (since,)).fetchall()
         return [dict(r) for r in rows]
 
     # ---- metrics and kv ------------------------------------------------------------------------
@@ -103,11 +107,13 @@ class Store:
             self.conn.execute("INSERT OR REPLACE INTO metrics VALUES (?,?,?)", (project, json.dumps(metrics), ts))
 
     def metrics(self) -> dict[str, dict]:
-        return {r["project"]: {"items": json.loads(r["payload"]), "ts": r["ts"]}
-                for r in self.conn.execute("SELECT * FROM metrics")}
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM metrics").fetchall()
+        return {r["project"]: {"items": json.loads(r["payload"]), "ts": r["ts"]} for r in rows}
 
     def get(self, key: str, default: Any = None) -> Any:
-        row = self.conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        with self.lock:
+            row = self.conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else default
 
     def put(self, key: str, value: Any) -> None:

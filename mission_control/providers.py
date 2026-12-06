@@ -168,6 +168,8 @@ def kraken(ctx) -> tuple[Metrics, Checks]:
         res = Result(FAIL, "no buy yesterday")
     else:
         res = Result(OK, "one buy today" if n_today else "one buy yesterday")
+    nxt = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, BUY_HOUR, 0, 0, 0, 0, -1))
+    res.detail["next_run"] = nxt if nxt > time.time() else nxt + 86400
     cash = Result(FAIL if days_left < 3 else WARN if days_left < 10 else OK,
                   f"{money(eur, '€')} on Kraken covers {days_left} more days")
     return metrics, [("Exactly one buy a day", res), ("Cash for buys", cash)]
@@ -212,10 +214,16 @@ def whale(ctx) -> tuple[Metrics, Checks]:
     checks: Checks = []
     metrics: Metrics = []
 
+    today = live.get("today") or {}
+    if isinstance(today, dict) and "net_usd" in today:
+        t_net = float(today.get("net_usd") or 0)
+        metrics.append({"label": "Live today", "value": signed(t_net, "$", 2),
+                        "sub": f"{int(today.get('n') or 0)} bets today",
+                        "tone": "good" if t_net > 0 else "bad" if t_net < 0 else None})
     m = live.get("money") or {}
     if m:
         net = float(m.get("net_usd", 0))
-        metrics.append({"label": "Live result", "value": signed(net, "$"),
+        metrics.append({"label": "Live, all time", "value": signed(net, "$"),
                         "sub": f"{int(m.get('n', 0)):,} bets · gas {money(float(m.get('gas_usd', 0)), '$')}",
                         "tone": "good" if net >= 0 else "bad"})
     st = mon.get("status") or {}

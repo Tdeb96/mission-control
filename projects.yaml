@@ -8,8 +8,17 @@
 #   peer     ip                  device is online on the tailnet
 # A provider (mission_control/providers.py) adds key numbers and its own checks.
 
+# Life areas, in page order. Each project names its group.
+groups:
+  - { id: financials, name: Financials }
+  - { id: health, name: Health & training }
+  - { id: mind, name: Focus & mind }
+  - { id: home, name: Home & food }
+  - { id: systems, name: Systems }
+
 projects:
   - id: finance
+    group: financials
     name: Personal finance
     where: home server
     repo: Tdeb96/personal_finance
@@ -24,6 +33,7 @@ projects:
       - { type: timer, label: Backup, unit: finance-backup, user: true, max_age_h: 26 }
 
   - id: trading
+    group: financials
     name: Memebox live trading
     where: VPS
     repo: Tdeb96/Memefactory
@@ -35,6 +45,7 @@ projects:
       - { type: http, label: Public site, url: "https://money.sreuvers.nl", max_status: 499, interval: 300 }
 
   - id: kraken
+    group: financials
     name: Kraken DCA
     where: home server
     repo: Tdeb96/kraken_dca
@@ -45,6 +56,7 @@ projects:
       - { type: systemd, label: Bot running, unit: kraken-dca.service }
 
   - id: focus
+    group: mind
     name: Focus guard
     where: home server
     repo: null   # not on GitHub yet
@@ -56,6 +68,7 @@ projects:
       - { type: systemd, label: Service, unit: focus-guard.service, user: true }
 
   - id: bloc
+    group: health
     name: Bloc
     where: Vercel
     repo: Tdeb96/bloc
@@ -66,6 +79,7 @@ projects:
       - { type: http, label: Site up, url: "https://bloc-lime.vercel.app", interval: 300 }
 
   - id: recipes
+    group: home
     name: Recipes
     where: Vercel
     repo: Tdeb96/recipes_app
@@ -75,6 +89,7 @@ projects:
       - { type: http, label: Site up, url: "https://recipes-app-ecru.vercel.app", interval: 300 }
 
   - id: tv
+    group: home
     name: TV dashboard
     where: home server
     repo: null   # ~/homeassistant, not on GitHub yet
@@ -85,6 +100,7 @@ projects:
       - { type: cert, label: Certificate, path: "~/homeassistant/acme/thijsdb-home.duckdns.org_ecc/fullchain.cer", warn_days: 20 }
 
   - id: server
+    group: systems
     name: Home server
     where: home server
     repo: null
