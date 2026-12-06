@@ -60,7 +60,8 @@ button, input { font: inherit; color: inherit; }
 /* ---- shell: floating rail + glass window ---------------------------------------------------- */
 .shell { display: flex; gap: 18px; align-items: flex-start; max-width: 1300px; margin: 0 auto; }
 .rail {
-  position: sticky; top: 120px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  position: sticky; top: 120px; z-index: 5; /* above the window, so the hover labels aren't hidden behind it */
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px;
   border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--stroke);
   backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
   box-shadow: 0 20px 50px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1);
@@ -74,8 +75,8 @@ button, input { font: inherit; color: inherit; }
 .rail button .pip { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #10172a; }
 .rail button .pip.warn { background: var(--warn); } .rail button .pip.fail { background: var(--fail); }
 .rail .tip {
-  position: absolute; left: 52px; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
-  background: rgba(15, 20, 32, .92); border: 1px solid var(--stroke); opacity: 0; pointer-events: none; transform: translateX(-4px); transition: .15s;
+  position: absolute; left: 54px; white-space: nowrap; font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 9px;
+  background: rgba(15, 20, 32, .94); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); border: 1px solid var(--stroke); opacity: 0; pointer-events: none; transform: translateX(-4px); transition: .15s;
 }
 .rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; transform: none; }
 
