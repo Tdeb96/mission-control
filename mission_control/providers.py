@@ -345,7 +345,8 @@ def _hours(seconds: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
-PLAN_DUE_HOUR = 6   # the week's workouts should be in intervals.icu by Monday 06:00
+PLAN_DUE_HOUR = 6           # the week's workouts must be in intervals.icu by Monday 06:00 (red)
+PLAN_WARN_SUNDAY_HOUR = 20  # the coach aims for Sunday 20:00 (yellow if not)
 
 
 def training(ctx, project: dict) -> tuple[Metrics, Checks]:
@@ -427,7 +428,13 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         checks.append(("Coach: this week planned", Result(FAIL, "no workouts in intervals.icu this week — did the weekly coach run?")))
     else:
         checks.append(("Coach: this week planned", Result(OK, f"due Monday {PLAN_DUE_HOUR:02d}:00")))
-    checks.append(("Coach: next week", Result(OK, f"{len(next_week)} workouts planned" if next_week else "not planned yet")))
+    # The coach is asked to have next week ready by Sunday 20:00: missing then is a quiet warning,
+    # missing on Monday 06:00 is the red "this week planned" failure above.
+    late = lt.tm_wday == 6 and lt.tm_hour >= PLAN_WARN_SUNDAY_HOUR
+    checks.append(("Coach: next week", Result(
+        OK if next_week or not late else WARN,
+        f"{len(next_week)} workouts planned" if next_week
+        else f"not in intervals.icu yet (due Sunday {PLAN_WARN_SUNDAY_HOUR}:00)" if late else "not planned yet")))
     newest = max((w.get("id", "") for w in wellness if w.get("ctl") is not None), default="")
     stale = (today - dt.date.fromisoformat(newest)).days if newest else 99
     checks.append(("Wellness synced", Result(OK if stale <= 1 else WARN, f"latest {newest or 'never'}")))

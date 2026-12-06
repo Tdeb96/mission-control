@@ -78,19 +78,16 @@ projects:
     provider: training
     checks: []
 
-  - id: bloc
-    group: health
-    name: Bloc
-    where: Vercel
-    repo: Tdeb96/bloc
+  - id: reader
+    group: mind
+    name: Reader
+    where: home server
+    repo: Tdeb96/reader
     links:
-      - { label: Open, url: "https://bloc-lime.vercel.app" }
-      - { label: Training, url: "https://bloc-lime.vercel.app/fitness" }
-      - { label: Deploys, url: "https://vercel.com/tdeb41-3234s-projects/bloc/deployments" }
-    provider: vercel
-    vercel: prj_2Layq8DijWnNzg9RZoYiExkp91Xo
+      - { label: Open, url: "https://homeserverthijs.tailee828e.ts.net/reader/" }
     checks:
-      - { type: http, label: Site up, url: "https://bloc-lime.vercel.app", interval: 300 }
+      - { type: systemd, label: Web server, unit: reader-web.service, user: true }
+      - { type: http, label: App answers, url: "http://127.0.0.1:8300/" }
 
   - id: recipes
     group: home
