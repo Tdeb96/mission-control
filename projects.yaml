@@ -67,6 +67,17 @@ projects:
     checks:
       - { type: systemd, label: Service, unit: focus-guard.service, user: true }
 
+  - id: training
+    group: health
+    name: Training
+    where: intervals.icu
+    repo: null
+    links:
+      - { label: Calendar, url: "https://intervals.icu/calendar" }
+      - { label: Fitness, url: "https://intervals.icu/fitness" }
+    provider: training
+    checks: []
+
   - id: bloc
     group: health
     name: Bloc

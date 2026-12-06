@@ -332,6 +332,109 @@ def vps_host(ctx, project: dict) -> tuple[Metrics, Checks]:
     return metrics, checks
 
 
+# ---- training: intervals.icu is the hub (the coach writes plans there, devices write what was done) ---
+
+def _intervals(path: str) -> Any:
+    aid, key = os.environ["INTERVALS_ATHLETE_ID"], os.environ["INTERVALS_API_KEY"]
+    auth = "Basic " + base64.b64encode(f"API_KEY:{key}".encode()).decode()
+    return get_json(f"https://intervals.icu/api/v1/athlete/{aid}{path}", headers={"Authorization": auth}, timeout=20)
+
+
+def _hours(seconds: float) -> str:
+    h, m = divmod(int(seconds or 0) // 60, 60)
+    return f"{h}h{m:02d}" if h else f"{m} min"
+
+
+PLAN_DUE = (6, 18)   # next week's plan should be in by Sunday 18:00 (weekday 6 = Sunday)
+
+
+def training(ctx, project: dict) -> tuple[Metrics, Checks]:
+    import datetime as dt
+    if not (os.environ.get("INTERVALS_ATHLETE_ID") and os.environ.get("INTERVALS_API_KEY")):
+        return [], [("intervals.icu key", Result(WARN, "add INTERVALS_ATHLETE_ID and INTERVALS_API_KEY to the env file"))]
+
+    today = dt.date.today()
+    monday = today - dt.timedelta(days=today.weekday())
+    next_monday = monday + dt.timedelta(days=7)
+    events = _intervals(f"/events?oldest={monday}&newest={next_monday + dt.timedelta(days=6)}")
+    acts = _intervals(f"/activities?oldest={monday}&newest={today}")
+    wellness = _intervals(f"/wellness?oldest={today - dt.timedelta(days=6)}&newest={today}")
+
+    day = lambda x: str(x.get("start_date_local") or "")[:10]  # noqa: E731
+    workouts = [e for e in events if e.get("category") == "WORKOUT"]
+    this_week = [e for e in workouts if day(e) < str(next_monday)]
+    next_week = [e for e in workouts if day(e) >= str(next_monday)]
+    todays = [e for e in workouts if day(e) == str(today)]
+    notes = [e for e in events if e.get("category") == "NOTE" and str(monday) <= day(e) < str(next_monday)]
+
+    planned_s = sum(e.get("moving_time") or 0 for e in this_week)
+    done_s = sum(a.get("moving_time") or 0 for a in acts)
+    planned_load = sum(e.get("icu_training_load") or 0 for e in this_week)
+    done_load = sum(a.get("icu_training_load") or 0 for a in acts)
+
+    # wellness: newest day that has each value (overnight numbers can arrive late)
+    def latest(field):
+        for w in sorted(wellness, key=lambda w: w.get("id", ""), reverse=True):
+            if w.get(field) not in (None, 0):
+                return w.get(field)
+        return None
+    ctl, atl = latest("ctl"), latest("atl")
+    form = (ctl - atl) if ctl is not None and atl is not None else None
+    hrv, rhr, sleep = latest("hrv"), latest("restingHR"), latest("sleepSecs")
+
+    if todays:
+        w = todays[0]
+        today_metric = {"label": "Today", "value": clip(w.get("name") or "Workout", 24),
+                        "sub": " · ".join(x for x in [_hours(w.get("moving_time")) if w.get("moving_time") else "",
+                                                     f"load {w['icu_training_load']}" if w.get("icu_training_load") else ""] if x) or "planned"}
+    else:
+        today_metric = {"label": "Today", "value": "rest", "sub": "nothing planned"}
+    metrics: Metrics = [
+        today_metric,
+        {"label": "This week", "value": f"{_hours(done_s)} / {_hours(planned_s)}",
+         "sub": f"load {done_load:.0f} of {planned_load:.0f}" if planned_load else f"{len(acts)} activities"},
+        {"label": "Form", "value": f"{form:+.0f}" if form is not None else "—",
+         "sub": f"fitness {ctl:.0f} · fatigue {atl:.0f}" if ctl is not None else "no wellness data",
+         "tone": None if form is None else "bad" if form < -30 else "good" if form > -10 else None},
+        {"label": "Last night", "value": f"HRV {hrv:.0f}" if hrv else "—",
+         "sub": " · ".join(x for x in [f"rest HR {rhr:.0f}" if rhr else "", f"sleep {_hours(sleep)}" if sleep else ""] if x) or "no data"},
+    ]
+
+    # The panel: the week day by day, and the coach's note
+    week = []
+    for i in range(7):
+        d = monday + dt.timedelta(days=i)
+        week.append({
+            "date": str(d),
+            "planned": [{"name": clip(e.get("name") or "Workout", 40), "type": e.get("type"), "secs": e.get("moving_time"),
+                         "load": e.get("icu_training_load")} for e in this_week if day(e) == str(d)],
+            "done": [{"name": clip(a.get("name") or a.get("type") or "Activity", 40), "type": a.get("type"),
+                      "secs": a.get("moving_time"), "load": a.get("icu_training_load")} for a in acts if day(a) == str(d)],
+        })
+    ctx.store.put(f"panel:{project['id']}", {
+        "week": week,
+        "note": clip((notes[0].get("description") or notes[0].get("name") or "") if notes else "", 600),
+        "next_week_planned": len(next_week),
+    })
+
+    checks: Checks = []
+    # Is the coach doing its job? Next week's plan must exist by Sunday evening.
+    lt = time.localtime()
+    due = (lt.tm_wday, lt.tm_hour) >= PLAN_DUE
+    if next_week:
+        checks.append(("Coach: next week planned", Result(OK, f"{len(next_week)} workouts planned for next week")))
+    elif due:
+        checks.append(("Coach: next week planned", Result(FAIL, "no workouts in intervals.icu for next week — did the weekly coach run?")))
+    else:
+        checks.append(("Coach: next week planned", Result(OK, "due Sunday 18:00")))
+    checks.append(("Coach: this week planned", Result(OK if this_week else WARN,
+                                                      f"{len(this_week)} workouts this week" if this_week else "no workouts planned this week")))
+    newest = max((w.get("id", "") for w in wellness if w.get("ctl") is not None), default="")
+    stale = (today - dt.date.fromisoformat(newest)).days if newest else 99
+    checks.append(("Wellness synced", Result(OK if stale <= 1 else WARN, f"latest {newest or 'never'}")))
+    return metrics, checks
+
+
 # ---- Vercel apps -------------------------------------------------------------------------------
 
 VERCEL_STATES = {"READY": OK, "BUILDING": OK, "QUEUED": OK, "INITIALIZING": OK, "ERROR": FAIL, "CANCELED": WARN}
@@ -410,4 +513,5 @@ PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval i
     "host": (host, 60),
     "vercel": (vercel, 300),
     "vps_host": (vps_host, 120),
+    "training": (training, 600),
 }

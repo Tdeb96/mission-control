@@ -237,6 +237,21 @@ button, input { font: inherit; color: inherit; }
 .mini .k { font-size: 12px; color: var(--muted); }
 .mini .badge { margin-left: auto; }
 
+/* ---- training week ------------------------------------------------------------------------- */
+.tweek { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 14px; }
+.tday { border-radius: 11px; padding: 7px 4px; text-align: center; border: 1px solid transparent; min-width: 0; }
+.tday.today { background: var(--glass-2); border-color: var(--stroke); }
+.tday .dn { font-size: 11px; color: var(--muted); }
+.tday .mark { width: 22px; height: 22px; border-radius: 50%; margin: 5px auto 3px; display: grid; place-items: center; border: 1.5px dashed var(--stroke); }
+.tday .mark.planned { border-color: rgba(255, 255, 255, .45); }
+.tday .mark.done { border: 0; background: var(--ok); color: #052e14; }
+.tday .mark.missed { border-color: rgba(251, 113, 133, .7); }
+.tday .mark.extra { border: 0; background: var(--blue); color: #04233a; }
+.tday .mark svg { width: 12px; height: 12px; }
+.tday .w { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .18); border: 1px solid var(--stroke); font-size: 13px; color: var(--muted); }
+.coach b { color: var(--text); display: block; font-size: 12px; margin-bottom: 2px; }
+
 /* ---- life-area groups ---------------------------------------------------------------------- */
 .group { margin-top: 30px; }
 .group-head { display: flex; align-items: center; gap: 12px; margin: 0 2px 14px; }
@@ -433,7 +448,7 @@ const ICONS = {
   unlock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2', 'M7 11V7a5 5 0 0 1 9.9-1'],
   external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
 };
-const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server', vps: 'server' };
+const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server', vps: 'server', training: 'heart' };
 function icon(name) {
   const svg = S('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
   (ICONS[name] || ICONS.overview).forEach(d => svg.append(S('path', { d })));
@@ -694,6 +709,26 @@ function checkRow(c) {
   return row;
 }
 
+// Mon–Sun: ring = planned, green = done, red ring = planned but missed, blue = done without a plan
+function trainingWeek(panel, now) {
+  const strip = $('div', 'tweek');
+  const localToday = (() => { const d = new Date(now * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+  panel.week.forEach(d => {
+    const date = new Date(d.date + 'T12:00:00'), past = d.date < localToday;
+    const cell = $('div', 'tday' + (d.date === localToday ? ' today' : ''));
+    let cls = '', label = '';
+    if (d.done.length) { cls = d.planned.length ? 'done' : 'extra'; label = d.done.map(x => x.name).join(', '); }
+    else if (d.planned.length) { cls = past ? 'missed' : 'planned'; label = d.planned.map(x => x.name).join(', '); }
+    const mark = $('div', 'mark ' + cls); if (d.done.length) mark.append(icon('check'));
+    cell.title = [d.planned.length ? 'Planned: ' + d.planned.map(x => x.name).join(', ') : '', d.done.length ? 'Done: ' + d.done.map(x => x.name).join(', ') : ''].filter(Boolean).join('\n') || 'Rest';
+    cell.append($('div', 'dn', date.toLocaleDateString('en-GB', { weekday: 'short' })), mark, $('div', 'w', label || 'rest'));
+    strip.append(cell);
+  });
+  const out = [strip];
+  if (panel.note) { const n = $('div', 'coach'); n.append($('b', null, "Coach's note"), document.createTextNode(panel.note)); out.push(n); }
+  return out;
+}
+
 function projectCard(p, now) {
   const card = $('section', 'card project ' + p.status); card.id = 'p-' + p.id;
   const head = $('div', 'p-head'), name = $('div', 'name');
@@ -712,6 +747,8 @@ function projectCard(p, now) {
     card.append(box);
     if (now - m.ts > 3600) card.append($('div', 'stale', `Numbers from ${ago(now - m.ts)}`));
   }
+  if (p.id === 'training' && p.panel && p.panel.week) card.append(...trainingWeek(p.panel, now));
+
   const checks = $('div', 'checks');
   const bad = p.checks.filter(c => c.status !== 'ok'), good = p.checks.filter(c => c.status === 'ok');
   bad.forEach(c => checks.append(checkRow(c)));
