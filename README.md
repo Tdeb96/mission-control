@@ -7,7 +7,7 @@ page, with problems pushed to Telegram.
 
 | | |
 |---|---|
-| Page + API | `mission_control/web.py`, `static/index.html` — read-only |
+| Page + API | `mission_control/web.py`, `static/index.html` — read-only, except Focus lock/unlock (below) |
 | What exists | `projects.yaml` — one entry per project: links, where it runs, checks |
 | Checks | `checks.py` — systemd service, timer, http, TLS cert, tailnet peer |
 | Key numbers | `providers.py` — finance, focus guard, Kraken DCA, Memebox trading, Vercel, host |
@@ -26,7 +26,7 @@ page, with problems pushed to Telegram.
 |---|---|
 | Personal finance | its local API on `127.0.0.1:8000`, plus its systemd service and timers |
 | Kraken DCA | Kraken API with a **read-only** key: exactly one buy a day, cash left for buys |
-| Focus guard | its `/api/status` and `/api/report` |
+| Focus guard | its `/api/status` and `/api/report`, plus the block list from its `config.toml`. The Focus panel's **Lock now** and **Unlock** buttons pass through to focus-guard's own `/api/lock` and `/api/unlock`: focus-guard still requires a reason and refuses during quiet hours or without tokens. Only same-origin JSON POSTs are accepted. |
 | Memebox trading | Tailscale SSH to the VPS (`root@100.81.221.11`), running a fixed set of `curl`s against the trading dashboard on the VPS's localhost. Pull only: the VPS can't reach the home server (Tailscale ACL, `tag:vps`). Everything it returns is treated as untrusted text. |
 | Bloc, Recipes | HTTP check of the site, plus the Vercel API (`VERCEL_TOKEN`): production deploy state, last deploy, failed preview builds |
 | TV dashboard | Home Assistant answers on :8123, DuckDNS certificate expiry |

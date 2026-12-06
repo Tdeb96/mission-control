@@ -82,16 +82,43 @@ def finance(ctx, project: dict) -> tuple[Metrics, Checks]:
 
 # ---- focus guard -------------------------------------------------------------------------------
 
+FOCUS_URL = "http://100.107.143.11:8787"
+FOCUS_CONFIG = os.path.expanduser("~/projects/focus-guard/config.toml")
+
+
 def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
-    base = "http://100.107.143.11:8787"
-    st = get_json(f"{base}/api/status")
-    report = get_json(f"{base}/api/report")
+    import tomllib
+
+    st = get_json(f"{FOCUS_URL}/api/status")
+    report = get_json(f"{FOCUS_URL}/api/report?days=1")
     today = report.get(time.strftime("%Y-%m-%d"), {})
-    minutes = {dev: sum(sites.values()) for dev, sites in (today.get("dns_minutes") or {}).items()}
-    top = sorted(((m, site) for sites in (today.get("dns_minutes") or {}).values() for site, m in sites.items()),
-                 reverse=True)[:3]
+    per_device = today.get("dns_minutes") or {}
+    minutes = {dev: sum(sites.values()) for dev, sites in per_device.items()}
+    top = sorted(((m, site) for sites in per_device.values() for site, m in sites.items()), reverse=True)[:3]
     unlocked = st.get("unlocked_until") or {}
     blocked = st.get("blocked") or {}
+    with open(FOCUS_CONFIG, "rb") as f:
+        cfg = tomllib.load(f)
+
+    # Everything the Focus panel at the top of the page shows (kept beside the generic metrics).
+    ctx.store.put(f"panel:{project['id']}", {
+        "balance": st.get("balance"),
+        "unlocked_until": unlocked,
+        "blocked": blocked,
+        "quiet_now": bool(st.get("quiet_hours")),
+        "quiet": [cfg.get("quiet_hours", {}).get("start"), cfg.get("quiet_hours", {}).get("end")],
+        "token_minutes": cfg.get("tokens", {}).get("minutes", 30),
+        "daily_tokens": cfg.get("tokens", {}).get("daily"),
+        "bank_cap": cfg.get("tokens", {}).get("bank_cap"),
+        "web_unlock": bool(cfg.get("server", {}).get("web_unlock")),
+        "devices": list((cfg.get("devices") or {}).keys()),
+        "services": list(cfg.get("block", {}).get("services") or []),
+        "domains": list(cfg.get("block", {}).get("domains") or []),
+        "attempts": dict(sorted((today.get("blocked_attempts") or {}).items(), key=lambda kv: -kv[1])[:8]),
+        "minutes": minutes,
+        "top": [{"site": clip(site, 30), "minutes": m} for m, site in top],
+        "unlocked_minutes": today.get("unlocked_minutes", 0),
+    })
     metrics: Metrics = [
         {"label": "Tokens", "value": str(st["balance"]["total"]),
          "sub": f"{st['balance']['free']} free · {st['balance']['earned']} earned"},

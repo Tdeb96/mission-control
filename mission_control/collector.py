@@ -83,6 +83,12 @@ class Collector:
         for f in futures:
             f.result()
 
+    def run_now(self, key: str) -> None:
+        """Run one job right away and wait (e.g. refresh Focus after an unlock)."""
+        for job in self.jobs:
+            if job.key == key:
+                self.pool.submit(self._guard, job).result(timeout=60)
+
     def _guard(self, job: Job) -> None:
         try:
             job.fn()

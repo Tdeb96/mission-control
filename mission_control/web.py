@@ -1,16 +1,23 @@
-"""The page and its one JSON endpoint. Read-only: nothing here changes state on any machine."""
+"""The page, its JSON endpoint, and two pass-through actions for focus-guard (lock / unlock).
+
+Everything else is read-only. The focus actions only forward to focus-guard, which decides: it needs a
+reason, refuses during quiet hours or without tokens, exactly as its own web page does."""
 from __future__ import annotations
 
 import contextlib
+import json
 import os
+import urllib.error
+import urllib.request
 import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .collector import DIGEST_HOUR, Collector
+from .providers import FOCUS_URL
 
 STATIC = Path(__file__).parent / "static"
 # Host header must be one we serve under (blocks DNS rebinding from other sites).
@@ -39,7 +46,38 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
         host = request.headers.get("host", "").rsplit(":", 1)[0]
         if host not in ALLOWED:
             return JSONResponse({"detail": "host not allowed"}, status_code=403)
+        if request.method != "GET":
+            # Actions only from this page: same-origin, and JSON (which other sites can't send without CORS).
+            origin = request.headers.get("origin", "")
+            if not origin or origin.split("://", 1)[-1].rsplit(":", 1)[0] != host \
+                    or "application/json" not in request.headers.get("content-type", ""):
+                return JSONResponse({"detail": "cross-site request refused"}, status_code=403)
         return await call_next(request)
+
+    def focus_call(path: str, payload: dict) -> JSONResponse:
+        req = urllib.request.Request(f"{FOCUS_URL}{path}", data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                result, code = json.loads(resp.read() or b"{}"), 200
+        except urllib.error.HTTPError as e:
+            try:
+                result = json.loads(e.read() or b"{}")
+            except ValueError:
+                result = {"detail": f"focus-guard answered HTTP {e.code}"}
+            code = e.code
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"detail": f"focus-guard unreachable ({type(e).__name__})"}, status_code=502)
+        collector.run_now("focus:provider")   # so the page shows the new state straight away
+        return JSONResponse(result, status_code=code)
+
+    @app.post("/api/focus/unlock")
+    def focus_unlock(reason: str = Body(..., embed=True), devices: list[str] | None = Body(None, embed=True)):
+        return focus_call("/api/unlock", {"reason": reason[:300], "devices": devices})
+
+    @app.post("/api/focus/lock")
+    def focus_lock():
+        return focus_call("/api/lock", {})
 
     @app.get("/api/overview")
     def overview():
@@ -58,7 +96,7 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
                 "group": p.get("group"),
                 "links": p.get("links", []),
                 "status": "fail" if "fail" in statuses else "warn" if "warn" in statuses else "ok" if checks else "unknown",
-                "checks": checks, "metrics": metrics.get(p["id"]),
+                "checks": checks, "metrics": metrics.get(p["id"]), "panel": store.get(f"panel:{p['id']}"),
                 "open_problems": sum(1 for x in problems if x["project"] == p["id"] and x["resolved"] is None),
             })
         boot = now - float(open("/proc/uptime").read().split()[0])
