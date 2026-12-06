@@ -100,7 +100,7 @@ def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
     with open(FOCUS_CONFIG, "rb") as f:
         cfg = tomllib.load(f)
 
-    # Everything the Focus panel at the top of the page shows (kept beside the generic metrics).
+    # The Focus panel at the top: state, tokens and what the unlock form needs. The rest lives in focus-guard.
     ctx.store.put(f"panel:{project['id']}", {
         "balance": st.get("balance"),
         "unlocked_until": unlocked,
@@ -112,12 +112,6 @@ def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
         "bank_cap": cfg.get("tokens", {}).get("bank_cap"),
         "web_unlock": bool(cfg.get("server", {}).get("web_unlock")),
         "devices": list((cfg.get("devices") or {}).keys()),
-        "services": list(cfg.get("block", {}).get("services") or []),
-        "domains": list(cfg.get("block", {}).get("domains") or []),
-        "attempts": dict(sorted((today.get("blocked_attempts") or {}).items(), key=lambda kv: -kv[1])[:8]),
-        "minutes": minutes,
-        "top": [{"site": clip(site, 30), "minutes": m} for m, site in top],
-        "unlocked_minutes": today.get("unlocked_minutes", 0),
     })
     metrics: Metrics = [
         {"label": "Tokens", "value": str(st["balance"]["total"]),

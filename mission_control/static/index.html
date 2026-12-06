@@ -150,7 +150,7 @@ button, input { font: inherit; color: inherit; }
 .btn svg { width: 15px; height: 15px; }
 
 /* ---- focus panel ---------------------------------------------------------------------------- */
-.focus { display: grid; grid-template-columns: 1.05fr 1.15fr 1.3fr; gap: 0; padding: 0; overflow: hidden; margin-bottom: 14px; }
+.focus { display: grid; grid-template-columns: 1fr 1.25fr; gap: 0; padding: 0; overflow: hidden; margin-bottom: 14px; }
 .focus > div { padding: 18px 20px; min-width: 0; }
 .focus > div + div { border-left: 1px solid var(--stroke); }
 .f-state { display: flex; align-items: center; gap: 14px; }
@@ -165,8 +165,6 @@ button, input { font: inherit; color: inherit; }
 .tok.free { background: rgba(255, 255, 255, .85); border-color: transparent; }
 .tok.earned { background: var(--warn); border-color: transparent; }
 .tokens .t { font-size: 13px; color: var(--muted); margin-left: 6px; }
-.f-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); margin-top: 12px; }
-.f-row b { color: var(--text); font-weight: 700; }
 .f-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .unlock-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
@@ -182,15 +180,6 @@ button, input { font: inherit; color: inherit; }
 .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
 .note.err { color: #ffb3c1; }
 .note.okmsg { color: var(--ok); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--glass); border: 1px solid var(--stroke); color: var(--muted); }
-.attempts { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-.att { display: grid; grid-template-columns: 88px 1fr 34px; gap: 10px; align-items: center; font-size: 12.5px; }
-.att .n { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.att .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
-.att .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, rgba(251, 113, 133, .5), rgba(251, 113, 133, .9)); }
-.att .c { text-align: right; font-weight: 700; }
-
 /* ---- overview ------------------------------------------------------------------------------ */
 .overview { display: grid; grid-template-columns: 1.3fr .82fr 1.3fr; gap: 14px; }
 .overview .today-card { grid-column: 1 / 3; }
@@ -295,8 +284,6 @@ details.more[open] summary .chev { transform: rotate(90deg); }
 @media (max-width: 1080px) {
   .overview { grid-template-columns: 1fr 1fr; }
   .overview .bars-card, .overview .today-card { grid-column: 1 / 3; }
-  .focus { grid-template-columns: 1fr 1fr; }
-  .focus > .f-blocked { grid-column: 1 / 3; border-left: 0; border-top: 1px solid var(--stroke); }
 }
 @media (max-width: 760px) {
   body { padding: max(10px, env(safe-area-inset-top)) 10px 110px; }
@@ -312,7 +299,6 @@ details.more[open] summary .chev { transform: rotate(90deg); }
   .time { display: none; }
   .focus { grid-template-columns: 1fr; }
   .focus > div + div { border-left: 0; border-top: 1px solid var(--stroke); }
-  .focus > .f-blocked { grid-column: auto; }
   .overview { grid-template-columns: 1fr; }
   .overview .bars-card, .overview .today-card { grid-column: auto; }
   .stats { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
@@ -514,11 +500,8 @@ function renderFocus() {
   for (let i = 0; i < b.free; i++) tokens.append($('span', 'tok free'));
   for (let i = 0; i < b.earned; i++) tokens.append($('span', 'tok earned'));
   for (let i = b.total; i < (f.daily_tokens || 3); i++) tokens.append($('span', 'tok'));
-  tokens.append($('span', 't', `${b.total} token${b.total === 1 ? '' : 's'} · ${f.token_minutes} min each`));
-  const minutes = Object.values(f.minutes || {}).reduce((a, x) => a + x, 0);
-  const r1 = $('div', 'f-row'); r1.append($('span', null, 'Screen time today'), $('b', null, `${minutes} min`));
-  const r2 = $('div', 'f-row'); r2.append($('span', null, 'Top'), $('span', null, (f.top || []).map(x => `${cap(x.site)} ${x.minutes}m`).join(' · ') || '—'));
-  c1.append(st, tokens, r1, r2);
+  tokens.append($('span', 't', `${b.total} token${b.total === 1 ? '' : 's'} left · ${f.token_minutes} min each`));
+  c1.append(st, tokens);
 
   // 2 — quick actions
   const c2 = $('div');
@@ -542,14 +525,14 @@ function renderFocus() {
   un.append(icon('unlock'), document.createTextNode(isOpen ? `Extend ${f.token_minutes} min` : `Unlock ${f.token_minutes} min`));
   un.disabled = !!blockedReason;
   un.addEventListener('click', () => { unlockOpen = !unlockOpen; focusNote = null; renderFocus(); if (unlockOpen) document.getElementById('reason')?.focus(); });
-  const full = $('a', 'btn', 'Full app'); full.prepend(icon('external'));
+  const full = $('a', 'btn', 'Open Focus Guard'); full.prepend(icon('external'));
   const link = p.links && p.links[0] && safeUrl(p.links[0].url); if (link) { full.href = link; full.target = '_blank'; full.rel = 'noopener'; }
   actions.append(un, full);
   c2.append(actions);
 
   if (unlockOpen && !blockedReason) {
     const form = $('form', 'unlock-form');
-    const input = $('input'); input.type = 'text'; input.id = 'reason'; input.required = true; input.minLength = 3; input.maxLength = 300;
+    const input = $('input'); input.type = 'text'; input.id = 'reason'; input.required = true; input.minLength = 10; input.maxLength = 300;
     input.placeholder = 'What will you do with it? (and what are you putting off?)'; input.autocomplete = 'off';
     const devs = $('div', 'devs');
     (f.devices || []).forEach(d => {
@@ -578,28 +561,10 @@ function renderFocus() {
   }
   if (focusNote) { note.className = 'note ' + focusNote[0]; note.textContent = focusNote[1]; }
   else if (blockedReason) note.textContent = blockedReason;
-  else if (!unlockOpen) note.textContent = `Quiet hours ${f.quiet[0]}–${f.quiet[1]}. Earn tokens with quests in Claude.`;
+  else if (!unlockOpen) note.textContent = `Quiet hours ${f.quiet[0]}–${f.quiet[1]}. Block list, usage and quests are in Focus Guard.`;
   c2.append(note);
 
-  // 3 — what's blocked, and what got tried today
-  const c3 = $('div', 'f-blocked');
-  c3.append($('div', 'f-title', `Blocked · ${(f.services || []).length + (f.domains || []).length}`));
-  const chips = $('div', 'chips');
-  (f.services || []).forEach(s => chips.append($('span', 'chip', cap(s))));
-  (f.domains || []).forEach(s => chips.append($('span', 'chip', s)));
-  c3.append(chips);
-  const att = Object.entries(f.attempts || {});
-  if (att.length) {
-    const t = $('div', 'f-title', 'Tried today'); t.style.marginTop = '16px'; c3.append(t);
-    const list = $('div', 'attempts'), max = Math.max(...att.map(([, n]) => n));
-    att.slice(0, 5).forEach(([site, n]) => {
-      const row = $('div', 'att'), bar = $('div', 'bar'), fill = $('i'); fill.style.width = `${Math.max(4, n / max * 100)}%`; bar.append(fill);
-      row.append($('span', 'n', cap(site)), bar, $('span', 'c', String(n)));
-      list.append(row);
-    });
-    c3.append(list);
-  }
-  box.append(c1, c2, c3);
+  box.append(c1, c2);
 }
 
 // ---- overview cards --------------------------------------------------------------------------
