@@ -197,7 +197,8 @@ button, input { font: inherit; color: inherit; }
 .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 .bars { display: flex; gap: 8px; height: 132px; }
-.bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; }
+.bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; container-type: inline-size; }
+@container (max-width: 31px) { .fill span { display: none; } }
 .track { position: relative; flex: 1; width: 100%; max-width: 36px; border-radius: 999px; background: rgba(255, 255, 255, .05); border: 1px solid var(--stroke); overflow: hidden; }
 .fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .14)); transition: height .6s cubic-bezier(.2, .8, .2, 1); }
 .fill.warn { background: linear-gradient(180deg, rgba(250, 204, 21, .75), rgba(250, 204, 21, .25)); }
@@ -222,7 +223,7 @@ button, input { font: inherit; color: inherit; }
 .legend .name { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .legend .name i { width: 7px; height: 7px; border-radius: 50%; }
 .legend .val { font-size: 17px; font-weight: 700; }
-.legend .delta { font-size: 12px; color: var(--muted); align-self: end; }
+.legend .delta { font-size: 12px; color: var(--muted); align-self: end; white-space: nowrap; }
 
 .list { display: flex; flex-direction: column; }
 .item { display: grid; grid-template-columns: 30px 1fr auto auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--stroke); }
@@ -335,7 +336,18 @@ details.more[open] summary .chev { transform: rotate(90deg); }
 /* ---- smaller screens ----------------------------------------------------------------------- */
 @media (max-width: 1080px) {
   .overview { grid-template-columns: 1fr 1fr; }
+  /* the side column (week + uptime) spans the row, its two cards side by side */
+  .overview .side { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; }
+  /* header: title, status and bell on one line; server chips get their own row */
+  .top { flex-wrap: wrap; row-gap: 12px; }
+  .top h1 { margin-right: auto; white-space: nowrap; }
+  .time { white-space: nowrap; }
+  .sys { order: 5; width: 100%; margin-right: 0; }
   .overview .ready-card, .overview .today-card { grid-column: 1 / 3; }
+}
+@media (max-width: 400px) {
+  .top h1 { font-size: 21px; }
+  .badge { padding: 4px 9px; }
 }
 @media (max-width: 760px) {
   body { padding: max(10px, env(safe-area-inset-top)) 10px 110px; }
@@ -347,17 +359,22 @@ details.more[open] summary .chev { transform: rotate(90deg); }
   .rail button { width: 40px; height: 40px; }
   .rail .tip { display: none; }
   .window { padding: 20px 14px 24px; border-radius: 24px; }
-  .top { flex-wrap: wrap; row-gap: 12px; }
-  .top h1 { font-size: 24px; margin-right: auto; }
-  .sys { order: 5; width: 100%; margin-right: 0; }
+  .top { gap: 10px; }
+  .top h1 { font-size: 23px; }
   .chip-sys span { display: none; }   /* phone: name + status dot; details on the Systems tab */
   .time { display: none; }
   .focus { grid-template-columns: 1fr; }
   .focus > div + div { border-left: 0; border-top: 1px solid var(--stroke); }
   .overview { grid-template-columns: 1fr; }
   .overview .ready-card, .overview .today-card { grid-column: auto; }
-  .stats { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
-  .stats .stat { flex: 1 0 170px; }
+  .stats { gap: 10px; }
+  .stat { padding: 12px 14px; }
+  .overview .side { grid-column: auto; grid-template-columns: 1fr; }
+  .ready-card { grid-template-columns: 104px 1fr; gap: 6px 14px; }
+  .rring { width: 104px; height: 104px; }
+  .rring .c b { font-size: 28px; }
+  .rlabel { font-size: 15.5px; }
+  .rpart { grid-template-columns: 74px 1fr auto; gap: 6px; font-size: 12px; }
   .donut-wrap { grid-template-columns: 120px 1fr; }
   .donut { width: 120px; height: 120px; }
   .grid { grid-template-columns: 1fr; }
@@ -731,13 +748,13 @@ function renderDonut() {
   });
   const center = document.getElementById('donut-center'); center.replaceChildren();
   center.append($('b', null, `${Math.round(n.ok / total * 100)}%`), $('span', null, 'healthy'));
-  document.getElementById('checks-total').textContent = `${checks.length} checks`;
   const ups = checks.map(c => c.uptime_7d).filter(v => v != null);
+  document.getElementById('checks-total').textContent = `${checks.length} checks` + (ups.length ? ` · ${(avg(ups) * 100).toFixed(1)}% over 7 days` : '');
   const legend = document.getElementById('legend'); legend.replaceChildren();
-  [['ok', 'Healthy', `${ups.length ? (avg(ups) * 100).toFixed(1) : '—'}% · 7d`], ['warn', 'Warnings', ''], ['fail', 'Failing', '']].forEach(([k, name, extra]) => {
+  [['ok', 'Healthy'], ['warn', 'Warnings'], ['fail', 'Failing']].forEach(([k, name]) => {
     const row = $('div', 'row'), nm = $('div', 'name'), dot = $('i'); dot.style.background = COLOR[k];
     nm.append(dot, document.createTextNode(name));
-    row.append(nm, $('span'), $('div', 'val', String(n[k])), $('div', 'delta', extra));
+    row.append(nm, $('span'), $('div', 'val', String(n[k])));
     legend.append(row);
   });
 }
