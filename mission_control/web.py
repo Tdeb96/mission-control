@@ -106,6 +106,15 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
             digest += 86400
         return {"now": now, "boot": boot, "groups": collector.config.get("groups", []), "next_digest": digest, "projects": projects, "problems": problems}
 
+    ASSETS = {"apple-touch-icon.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png",
+              "manifest.webmanifest": "application/manifest+json"}
+
+    @app.get("/{name}")
+    def asset(name: str):
+        if name not in ASSETS:
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        return FileResponse(STATIC / name, media_type=ASSETS[name], headers={"Cache-Control": "max-age=86400"})
+
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
