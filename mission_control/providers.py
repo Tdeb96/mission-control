@@ -312,6 +312,7 @@ def whale(ctx, project: dict) -> tuple[Metrics, Checks]:
 
 VPS_UNITS = ["tailscaled", "cloudflared-money", "whale-orders", "whale-watchdog.timer", "claude-rc"]
 VPS_HOST_SCRIPT = r"""
+mkdir -p /var/lib/homeserver-watch && touch /var/lib/homeserver-watch/heartbeat   # dead-man's switch: see deploy/vps-watchdog.md
 echo "@@df"; df -P / | tail -1
 echo "@@mem"; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
 echo "@@load"; cat /proc/loadavg; nproc

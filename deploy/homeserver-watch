@@ -1,0 +1,22 @@
+#!/bin/bash
+# Dead-man's switch for the home server. Its Mission Control touches $HB over Tailscale SSH every ~2 min
+# (the VPS never connects to the home server). Silent for LIMIT minutes -> one Telegram alert; recovery -> one more.
+set -u
+. /etc/homeserver-watch.env
+DIR=/var/lib/homeserver-watch; HB=$DIR/heartbeat; ALERTED=$DIR/alerted
+LIMIT=${LIMIT_MIN:-15}
+send() {
+  curl -s -m 20 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$1" \
+    "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" >/dev/null
+}
+[ -f "$HB" ] || exit 0   # no heartbeat yet: nothing to compare against
+age=$(( ($(date +%s) - $(stat -c %Y "$HB")) / 60 ))
+if [ "$age" -ge "$LIMIT" ]; then
+  if [ ! -f "$ALERTED" ]; then
+    send "🔴 Home server silent for ${age} min — Mission Control hasn't checked in (server down, Mission Control stopped, or Tailscale broken). — VPS watchdog"
+    touch "$ALERTED"
+  fi
+elif [ -f "$ALERTED" ]; then
+  send "✅ Home server is checking in again. — VPS watchdog"
+  rm -f "$ALERTED"
+fi
