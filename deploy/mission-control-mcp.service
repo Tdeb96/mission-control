@@ -1,0 +1,15 @@
+# User service: ~/.config/systemd/user/mission-control-mcp.service
+# Read-only MCP tools for Claude. Localhost only; Tailscale Funnel (:10000) adds the internet path. See deploy/mcp.md.
+[Unit]
+Description=Mission Control MCP: read-only tools for Claude
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/projects/mission-control
+Environment=MC_ENV_FILE=%h/.config/mission-control/env
+ExecStart=%h/.local/bin/uv run python -m mission_control mcp --host 127.0.0.1 --port 8101
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

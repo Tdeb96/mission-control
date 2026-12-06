@@ -1,4 +1,4 @@
-"""python -m mission_control serve | check | digest"""
+"""python -m mission_control serve | check | digest | mcp | inbox"""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +24,7 @@ def load_env(path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="mission_control")
-    ap.add_argument("cmd", choices=["serve", "check", "digest"])
+    ap.add_argument("cmd", choices=["serve", "check", "digest", "mcp", "inbox"])
     ap.add_argument("--host", default=os.environ.get("MC_HOST", "127.0.0.1"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("MC_PORT", 8100)))
     args = ap.parse_args()
@@ -37,6 +37,17 @@ def main() -> None:
 
     config = yaml.safe_load((ROOT / "projects.yaml").read_text())
     store = Store(Path(os.environ.get("MC_DB", ROOT / "data/mission-control.db")))
+
+    if args.cmd == "mcp":   # read-only MCP tools on their own port (see mcp_server.py)
+        import uvicorn
+
+        from .mcp_server import create_app as create_mcp
+        uvicorn.run(create_mcp(store, config), host=args.host, port=args.port if args.port != 8100 else 8101, log_level="warning")
+        return
+    if args.cmd == "inbox":  # Telegram -> Claude Code (see inbox.py)
+        from .inbox import run
+        run()
+        return
 
     if args.cmd == "check":   # run everything once and print, without sending anything
         c = Collector(config, store, notify=lambda text: print("[telegram]", text) or False)
