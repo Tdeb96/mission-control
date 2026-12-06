@@ -1,0 +1,16 @@
+# User service: ~/.config/systemd/user/mcp-funnel.service
+# A second, separate Tailscale node ("mission-control-mcp") in userspace mode. It only serves the MCP
+# endpoint to the internet on port 443 (claude.ai won't connect to other ports). The main node's
+# :443 (Mission Control, Reader, Training) stays tailnet-only. See deploy/mcp.md.
+[Unit]
+Description=Tailscale node for the Mission Control MCP (Funnel on 443)
+After=network-online.target
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p %h/.local/state/mcp-funnel
+ExecStart=/usr/sbin/tailscaled --tun=userspace-networking --statedir=%h/.local/state/mcp-funnel --socket=%h/.local/state/mcp-funnel/tailscaled.sock --port=0
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

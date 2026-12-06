@@ -42,7 +42,8 @@ def main() -> None:
         import uvicorn
 
         from .mcp_server import create_app as create_mcp
-        uvicorn.run(create_mcp(store, config), host=args.host, port=args.port if args.port != 8100 else 8101, log_level="warning")
+        uvicorn.run(create_mcp(store, config), host=args.host, port=args.port if args.port != 8100 else 8101,
+                    log_level=os.environ.get("MC_MCP_LOG", "warning"), proxy_headers=True, forwarded_allow_ips="127.0.0.1")
         return
     if args.cmd == "inbox":  # Telegram -> Claude Code (see inbox.py)
         from .inbox import run
