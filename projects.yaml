@@ -7,6 +7,7 @@
 #   cert     path, warn_days     TLS certificate is not about to expire
 #   peer     ip                  device is online on the tailnet
 # A provider (mission_control/providers.py) adds key numbers and its own checks.
+# `vercel: prj_…` is the Vercel project id the vercel provider reads (needs VERCEL_TOKEN).
 
 # Life areas, in page order. Each project names its group.
 groups:
@@ -59,7 +60,7 @@ projects:
     group: mind
     name: Focus guard
     where: home server
-    repo: null   # not on GitHub yet
+    repo: Tdeb96/focus-guard
     links:
       - { label: Open, url: "http://100.107.143.11:8787/" }
       - { label: AdGuard, url: "http://100.107.143.11:3080/" }
@@ -75,6 +76,9 @@ projects:
     links:
       - { label: Open, url: "https://bloc-lime.vercel.app" }
       - { label: Training, url: "https://bloc-lime.vercel.app/fitness" }
+      - { label: Deploys, url: "https://vercel.com/tdeb41-3234s-projects/bloc/deployments" }
+    provider: vercel
+    vercel: prj_2Layq8DijWnNzg9RZoYiExkp91Xo
     checks:
       - { type: http, label: Site up, url: "https://bloc-lime.vercel.app", interval: 300 }
 
@@ -85,6 +89,9 @@ projects:
     repo: Tdeb96/recipes_app
     links:
       - { label: Open, url: "https://recipes-app-ecru.vercel.app" }
+      - { label: Deploys, url: "https://vercel.com/tdeb41-3234s-projects/recipes-app/deployments" }
+    provider: vercel
+    vercel: prj_NFrQgpCZy8aGpJOoX1dXpW09OOpW
     checks:
       - { type: http, label: Site up, url: "https://recipes-app-ecru.vercel.app", interval: 300 }
 
@@ -92,7 +99,7 @@ projects:
     group: home
     name: TV dashboard
     where: home server
-    repo: null   # ~/homeassistant, not on GitHub yet
+    repo: Tdeb96/homeassistant
     links:
       - { label: Open, url: "https://thijsdb-home.duckdns.org:8123" }
     checks:

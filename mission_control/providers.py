@@ -1,6 +1,6 @@
 """Per-project providers: key numbers for the tile, plus checks that need project knowledge.
 
-Each provider takes the context and returns (metrics, checks):
+Each provider takes the context and its project's entry from projects.yaml, and returns (metrics, checks):
   metrics: [{"label", "value", "sub"?, "tone"?}]  — tone is good / bad / None
   checks:  [(label, Result)]
 """
@@ -54,7 +54,7 @@ def clip(text: Any, n: int = 160) -> str:
 
 # ---- personal finance --------------------------------------------------------------------------
 
-def finance(ctx) -> tuple[Metrics, Checks]:
+def finance(ctx, project: dict) -> tuple[Metrics, Checks]:
     base = "http://127.0.0.1:8000"
     ov = get_json(f"{base}/api/overview")["kpi"]
     kpis = {k["id"]: k for k in get_json(f"{base}/api/insights/kpis")["items"]}
@@ -82,7 +82,7 @@ def finance(ctx) -> tuple[Metrics, Checks]:
 
 # ---- focus guard -------------------------------------------------------------------------------
 
-def focus_guard(ctx) -> tuple[Metrics, Checks]:
+def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
     base = "http://100.107.143.11:8787"
     st = get_json(f"{base}/api/status")
     report = get_json(f"{base}/api/report")
@@ -128,7 +128,7 @@ def _kraken(endpoint: str, data: dict | None = None) -> Any:
 BUY_HOUR, BUY_GRACE_MIN = 4, 30   # the bot buys daily at 04:00
 
 
-def kraken(ctx) -> tuple[Metrics, Checks]:
+def kraken(ctx, project: dict) -> tuple[Metrics, Checks]:
     since = time.time() - 31 * 86400
     orders = [o for o in _kraken("ClosedOrders", {"start": int(since)})["closed"].values()
               if o["status"] == "closed" and o["descr"]["type"] == "buy"]
@@ -208,7 +208,7 @@ def _loads(text: str) -> dict:
         return {}
 
 
-def whale(ctx) -> tuple[Metrics, Checks]:
+def whale(ctx, project: dict) -> tuple[Metrics, Checks]:
     s = _vps_sections()
     health, mon, live, alerts = (_loads(s.get(k, "")) for k in ("health", "money", "livemoney", "alerts"))
     checks: Checks = []
@@ -266,9 +266,57 @@ def whale(ctx) -> tuple[Metrics, Checks]:
     return metrics, checks
 
 
+# ---- Vercel apps -------------------------------------------------------------------------------
+
+VERCEL_STATES = {"READY": OK, "BUILDING": OK, "QUEUED": OK, "INITIALIZING": OK, "ERROR": FAIL, "CANCELED": WARN}
+
+
+def vercel(ctx, project: dict) -> tuple[Metrics, Checks]:
+    """Deploy status from the Vercel API. projects.yaml: `vercel: prj_…` (project id)."""
+    token = os.environ.get("VERCEL_TOKEN")
+    if not token:
+        raise RuntimeError("VERCEL_TOKEN not set")
+    deps = get_json(f"https://api.vercel.com/v6/deployments?projectId={project['vercel']}&limit=30",
+                    headers={"Authorization": f"Bearer {token}"})["deployments"]
+    deps.sort(key=lambda d: d["createdAt"], reverse=True)
+    prod = [d for d in deps if d.get("target") == "production"]
+    previews = [d for d in deps if d.get("target") != "production"]
+    msg = lambda d: clip(((d.get("meta") or {}).get("githubCommitMessage") or "").split("\n")[0], 70) or "manual deploy"  # noqa: E731
+    state = lambda d: d.get("state") or d.get("readyState") or "?"  # noqa: E731
+    age = lambda d: ago(time.time() - d["createdAt"] / 1000)  # noqa: E731
+
+    metrics: Metrics = []
+    checks: Checks = []
+    if prod:
+        last = prod[0]
+        st = state(last)
+        days = int((time.time() - last["createdAt"] / 1000) // 86400)
+        metrics.append({"label": "Production", "value": "live" if st == "READY" else st.lower(),
+                        "sub": msg(last), "tone": "good" if st == "READY" else "bad" if st == "ERROR" else None})
+        metrics.append({"label": "Last deploy", "value": "today" if days == 0 else f"{days}d ago",
+                        "sub": (last.get("meta") or {}).get("githubCommitRef") or "manual"})
+        month = [d for d in prod if d["createdAt"] / 1000 > time.time() - 30 * 86400]
+        metrics.append({"label": "Deploys, 30d", "value": str(len(month)),
+                        "sub": f"{len(previews)} preview{'s' * (len(previews) != 1)} in history"})
+        status = VERCEL_STATES.get(st, WARN)
+        text = {"READY": "live", "BUILDING": "building now", "QUEUED": "queued", "ERROR": "build failed",
+                "CANCELED": "canceled"}.get(st, st.lower())
+        checks.append(("Production deploy", Result(status, f"{text}: {msg(last)} ({age(last)})")))
+    else:
+        checks.append(("Production deploy", Result(WARN, "no production deployments found")))
+
+    # A failed preview isn't an outage, but it is the branch you (or Claude) are working on.
+    if previews and state(previews[0]) == "ERROR":
+        d = previews[0]
+        checks.append(("Latest preview", Result(WARN, f"build failed on {(d.get('meta') or {}).get('githubCommitRef') or 'a branch'}: {msg(d)}")))
+    elif previews:
+        checks.append(("Latest preview", Result(OK, f"{state(previews[0]).lower()} ({age(previews[0])})")))
+    return metrics, checks
+
+
 # ---- the home server itself --------------------------------------------------------------------
 
-def host(ctx) -> tuple[Metrics, Checks]:
+def host(ctx, project: dict) -> tuple[Metrics, Checks]:
     du = shutil.disk_usage("/")
     pct = du.used / du.total
     mem = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in open("/proc/meminfo"))}
@@ -294,4 +342,5 @@ PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval i
     "kraken": (kraken, 900),
     "whale": (whale, 120),
     "host": (host, 60),
+    "vercel": (vercel, 300),
 }

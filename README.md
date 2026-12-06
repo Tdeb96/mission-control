@@ -10,7 +10,7 @@ page, with problems pushed to Telegram.
 | Page + API | `mission_control/web.py`, `static/index.html` — read-only |
 | What exists | `projects.yaml` — one entry per project: links, where it runs, checks |
 | Checks | `checks.py` — systemd service, timer, http, TLS cert, tailnet peer |
-| Key numbers | `providers.py` — finance, focus guard, Kraken DCA, Memebox trading, host |
+| Key numbers | `providers.py` — finance, focus guard, Kraken DCA, Memebox trading, Vercel, host |
 | Problems + alerts | `collector.py` — see below |
 
 ## Problems and alerts
@@ -28,7 +28,7 @@ page, with problems pushed to Telegram.
 | Kraken DCA | Kraken API with a **read-only** key: exactly one buy a day, cash left for buys |
 | Focus guard | its `/api/status` and `/api/report` |
 | Memebox trading | Tailscale SSH to the VPS (`root@100.81.221.11`), running a fixed set of `curl`s against the trading dashboard on the VPS's localhost. Pull only: the VPS can't reach the home server (Tailscale ACL, `tag:vps`). Everything it returns is treated as untrusted text. |
-| Bloc, Recipes | HTTP check of the Vercel URL |
+| Bloc, Recipes | HTTP check of the site, plus the Vercel API (`VERCEL_TOKEN`): production deploy state, last deploy, failed preview builds |
 | TV dashboard | Home Assistant answers on :8123, DuckDNS certificate expiry |
 
 ## Run
@@ -44,4 +44,4 @@ Service: `deploy/mission-control.service` (user unit, `127.0.0.1:8100`), served 
 `https://homeserverthijs.tailee828e.ts.net:8000` (`tailscale serve --bg --https=8000 http://127.0.0.1:8000`).
 
 Secrets live in `~/.config/mission-control/env` (chmod 600, not in the repo):
-`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `KRAKEN_READ_KEY`, `KRAKEN_READ_SECRET`, `MC_ALLOWED_HOSTS`.
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `KRAKEN_READ_KEY`, `KRAKEN_READ_SECRET`, `VERCEL_TOKEN`, `MC_ALLOWED_HOSTS`.

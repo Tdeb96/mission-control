@@ -103,7 +103,7 @@ class Collector:
     def _run_provider(self, project: dict, fn: Callable) -> None:
         pid = project["id"]
         try:
-            metrics, checks = fn(self)
+            metrics, checks = fn(self, project)
         except Exception as e:  # noqa: BLE001
             log.warning("provider %s failed: %s", pid, e)
             self.record(project, f"{pid}:data", "Key numbers", Result(FAIL, f"could not fetch: {str(e)[:140]}"), 3)
