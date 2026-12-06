@@ -348,7 +348,7 @@ def _hours(seconds: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
-TRAINING_APP = "http://127.0.0.1:8400"   # the Training app (Tdeb96/bloc) on this server
+TRAINING_APP = "http://127.0.0.1:8400"   # the Training app (Tdeb96/training) on this server
 PLAN_DUE_HOUR = 6   # the coach runs Sunday 21:00; the week's workouts must be in intervals.icu by Monday 06:00
 
 

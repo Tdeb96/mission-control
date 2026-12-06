@@ -71,7 +71,7 @@ projects:
     group: health
     name: Training
     where: home server + intervals.icu
-    repo: Tdeb96/bloc
+    repo: Tdeb96/training
     links:
       - { label: Calendar, url: "https://homeserverthijs.tailee828e.ts.net/training/#calendar" }
       - { label: Progress, url: "https://homeserverthijs.tailee828e.ts.net/training/#progress" }
