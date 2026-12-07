@@ -1,37 +1,44 @@
 /* Neon backdrop — the shared background of the home-server apps (Mission Control, Training, Reader).
  *
- * A vector-arcade look: a glowing spring grid that warps around your finger/cursor, ripples when you
- * scroll and when shapes burst; a few neon outline shapes drifting and spinning; spark particles; colours
- * slowly cycling. Additive blending gives the bloom. Sits behind the glass cards, deliberately dim.
+ * A vector-arcade look: a glowing spring grid that warps around your finger, ripples on scroll and taps;
+ * Conway's Game of Life growing on that grid; neon creatures with simple behaviours (hunters chase, darts
+ * flock, splitters split, orbiters circle your finger, a rare gravity well) that explode on contact and
+ * seed new life. Colours cycle slowly. Sits behind the glass cards.
  *
- * Built for phones: 1x pixels on touch devices, the colour fields painted at 1/8 size and refreshed a few
- * times a second, glows as double strokes (no shadowBlur), the grid in typed arrays with ripples touching
- * only nearby points, and an adaptive governor that lowers the frame rate and drops extras if a phone
- * can't keep up. Pauses when hidden; one still frame with prefers-reduced-motion.
+ * Performance (it has to be smooth on a phone):
+ *  - runs in a Web Worker on an OffscreenCanvas, so the page's thread stays free (falls back to the page);
+ *  - phones: 1x pixels, 30 fps, no wide glow passes; desktop 48 fps with glow;
+ *  - colour fields painted at 1/8 size a few times a second; glows as strokes, never shadowBlur;
+ *  - grid in typed arrays, ripples only touch nearby points, Life steps ~6x a second in a flat array;
+ *  - an adaptive governor drops glow, then frame rate, then population if frames run long;
+ *  - pauses when the tab is hidden; one still frame with prefers-reduced-motion.
  *
  * Usage: <canvas id="backdrop"></canvas><script src="backdrop.js" defer></script>
  */
 (() => {
-  const cv = document.getElementById('backdrop');
-  if (!cv || !cv.getContext) return;
-  document.body.classList.add('neon');
+// ================================================================================================
+// The engine: runs in a Web Worker on an OffscreenCanvas when the browser can (the page's own thread
+// stays free for scrolling and taps), or on the page as a fallback. It never touches the DOM.
+// ================================================================================================
+function engine(cv, env) {
   const ctx = cv.getContext('2d', { alpha: false });
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const phone = matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1;
-  if (phone) document.body.classList.add('neon-lite');
-  const DPR = phone ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+  const { still, phone } = env;
+  const DPR = env.dpr;
   let fps = phone ? 30 : 48, frame = 1000 / fps;
-  let bloom = true;
+  let bloom = !phone;            // the wide glow passes cost GPU fill: desktop only
   const gap = phone ? 48 : 54;
+  const raf = self.requestAnimationFrame ? (f => self.requestAnimationFrame(f)) : (f => setTimeout(() => f(performance.now()), frame));
+  const caf = self.cancelAnimationFrame ? (id => self.cancelAnimationFrame(id)) : (id => clearTimeout(id));
+  let scrollY = env.scrollY;
 
   let W = 0, H = 0, cols = 0, rows = 0, offX = 0, offY = 0;
   let X, Y, OX, OY, VX, VY;    // grid point state (Float32Array)
   const shapes = [], sparks = [], waves = [];
   const pointer = { x: 0, y: 0, on: false };
-  let hue = 195, last = 0, lastScroll = window.scrollY, raf = 0, tick = 0;
+  let hue = 195, last = 0, lastScroll = scrollY, rafId = 0, tick = 0;
 
   // colour fields: painted small, scaled up (a blurry gradient loses nothing at 1/8 size)
-  const fieldCv = document.createElement('canvas'), fctx = fieldCv.getContext('2d');
+  const fieldCv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(8, 8) : document.createElement('canvas'), fctx = fieldCv.getContext('2d');
   function paintFields() {
     const w = fieldCv.width, h = fieldCv.height, t = performance.now() / 1000, M = Math.max(w, h);
     fctx.fillStyle = '#04060d'; fctx.fillRect(0, 0, w, h);
@@ -45,8 +52,8 @@
 
   // ---- grid ------------------------------------------------------------------------------------
   function build() {
-    W = innerWidth; H = innerHeight;
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    W = env.w; H = env.h;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     fieldCv.width = Math.max(8, Math.round(W / 8)); fieldCv.height = Math.max(8, Math.round(H / 8));
     cols = Math.ceil(W / gap) + 3; rows = Math.ceil(H / gap) + 3;
@@ -58,6 +65,7 @@
       const k = j * cols + i; X[k] = OX[k] = offX + i * gap; Y[k] = OY[k] = offY + j * gap;
     }
     paintFields();
+    buildLife();
   }
 
   function impulse(x, y, strength, radius) {   // push nearby points away from (x, y)
@@ -67,6 +75,75 @@
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * cols + i, dx = X[k] - x, dy = Y[k] - y, d2 = dx * dx + dy * dy;
       if (d2 < r2 && d2 > 1) { const d = Math.sqrt(d2), f = strength * (1 - d / radius) / d; VX[k] += dx * f; VY[k] += dy * f; }
+    }
+  }
+
+  // ---- Game of Life on the grid: two life cells per grid cell each way, positions follow the warp ----
+  // Conway's rules (B3/S23) on a torus, ~6 generations a second. Cells glow in when born and fade like
+  // embers when they die. Explosions and taps seed life; a quiet board gets gliders or seeds from the edge.
+  let LC = 0, LR = 0, life, next, glow, lifeTimer = 0, quiet = 0;
+  const LIFE_MS = 160;
+  function buildLife() {
+    LC = (cols - 1) * 2; LR = (rows - 1) * 2;
+    life = new Uint8Array(LC * LR); next = new Uint8Array(LC * LR); glow = new Float32Array(LC * LR);
+    for (let n = 0; n < (phone ? 3 : 6); n++) seedSoup(Math.floor(Math.random() * LC), Math.floor(Math.random() * LR), 5, 0.45);
+  }
+  const L = (a, b) => ((b + LR) % LR) * LC + ((a + LC) % LC);
+  function lifeAt(x, y) { return [Math.round((x - offX) / gap * 2 - 0.5), Math.round((y - offY) / gap * 2 - 0.5)]; }
+  function seedSoup(a, b, r, p) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r && Math.random() < p) life[L(a + i, b + j)] = 1; }
+  const PATTERNS = {
+    glider: [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]],
+    rpent: [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]],              // R-pentomino: 5 cells, ~1100 generations of chaos
+    acorn: [[1, 0], [3, 1], [0, 2], [1, 2], [4, 2], [5, 2], [6, 2]],
+    lwss: [[1, 0], [4, 0], [0, 1], [0, 2], [4, 2], [0, 3], [1, 3], [2, 3], [3, 3]],   // a small spaceship
+  };
+  function place(name, a, b, flipX = false, flipY = false) {
+    for (const [i, j] of PATTERNS[name]) life[L(a + (flipX ? -i : i), b + (flipY ? -j : j))] = 1;
+  }
+  function stepLife() {
+    let pop = 0, born = 0;
+    for (let b = 0; b < LR; b++) {
+      const up = ((b - 1 + LR) % LR) * LC, mid = b * LC, dn = ((b + 1) % LR) * LC;
+      for (let a = 0; a < LC; a++) {
+        const l = (a - 1 + LC) % LC, r = (a + 1) % LC;
+        const n = life[up + l] + life[up + a] + life[up + r] + life[mid + l] + life[mid + r] + life[dn + l] + life[dn + a] + life[dn + r];
+        const alive = life[mid + a], nv = (n === 3 || (alive && n === 2)) ? 1 : 0;
+        next[mid + a] = nv; pop += nv; if (nv && !alive) born++;
+      }
+    }
+    [life, next] = [next, life];
+    // keep it alive and changing: a quiet or frozen board gets visitors
+    quiet = (pop < LC * LR * 0.012 || born === 0) ? quiet + 1 : 0;
+    if (quiet > 12 || Math.random() < 0.004) {
+      quiet = 0;
+      const k = Math.random();
+      if (k < 0.45) place('glider', Math.floor(Math.random() * LC), 1, Math.random() < .5, false);
+      else if (k < 0.7) place('lwss', 1, Math.floor(Math.random() * LR));
+      else if (k < 0.85) place('rpent', Math.floor(Math.random() * LC), Math.floor(Math.random() * LR));
+      else seedSoup(Math.floor(Math.random() * LC), Math.floor(Math.random() * LR), 4, 0.5);
+    }
+  }
+  function cellPos(a, b) {   // centre of life cell (a, b), following the warped grid
+    const i = a >> 1, j = b >> 1, u = ((a & 1) + 0.5) / 2, v = ((b & 1) + 0.5) / 2;
+    const k = j * cols + i;
+    const x = (X[k] * (1 - u) + X[k + 1] * u) * (1 - v) + (X[k + cols] * (1 - u) + X[k + cols + 1] * u) * v;
+    const y = (Y[k] * (1 - u) + Y[k + 1] * u) * (1 - v) + (Y[k + cols] * (1 - u) + Y[k + cols + 1] * u) * v;
+    return [x, y];
+  }
+  function drawLife() {
+    const h = gap * 0.19, buckets = [[], [], []];
+    for (let b = 0; b < LR; b++) for (let a = 0; a < LC; a++) {
+      const k = b * LC + a, g = glow[k] + ((life[k] ? 1 : 0) - glow[k]) * (life[k] ? 0.35 : 0.08);   // fast in, slow ember out
+      glow[k] = g;
+      if (g > 0.06) buckets[g > 0.66 ? 2 : g > 0.33 ? 1 : 0].push(a, b);
+    }
+    const alpha = [0.07, 0.15, 0.26];
+    for (let q = 0; q < 3; q++) {
+      const cells = buckets[q]; if (!cells.length) continue;
+      ctx.beginPath();
+      for (let n = 0; n < cells.length; n += 2) { const [x, y] = cellPos(cells[n], cells[n + 1]); ctx.rect(x - h, y - h, h * 2, h * 2); }
+      ctx.fillStyle = `hsla(${(hue + 40) % 360}, 100%, 62%, ${alpha[q]})`; ctx.fill();
+      if (q === 2) { ctx.strokeStyle = `hsla(${(hue + 40) % 360}, 100%, 72%, .32)`; ctx.lineWidth = 1; ctx.stroke(); }
     }
   }
 
@@ -150,6 +227,7 @@
     }
     waves.push({ x: c.x, y: c.y, r: 0, a: Math.min(1, .7 * big), hue: c.hue });
     impulse(c.x, c.y, 6 * big, 200 * Math.sqrt(big));
+    const [la, lb] = lifeAt(c.x, c.y); seedSoup(la, lb, Math.round(2 + big * 2), 0.5);   // an explosion leaves life behind
   }
   function kill(c, big = 1) {
     const i = shapes.indexOf(c); if (i < 0) return;
@@ -244,6 +322,8 @@
   function step() {
     hue = (hue + 0.04) % 360;
     stepGrid();
+    lifeTimer += 1000 / fps;
+    if (lifeTimer >= LIFE_MS) { lifeTimer = 0; stepLife(); }
     populate();
     for (let i = shapes.length - 1; i >= 0; i--) {
       const c = shapes[i];
@@ -259,7 +339,7 @@
       if (s.life <= 0) sparks.splice(i, 1);
     }
     for (let i = waves.length - 1; i >= 0; i--) { const w = waves[i]; w.r += 6; w.a -= 0.022; if (w.a <= 0) waves.splice(i, 1); }
-    const dy = window.scrollY - lastScroll; lastScroll = window.scrollY;   // a scroll flick ripples the grid
+    const dy = scrollY - lastScroll; lastScroll = scrollY;   // a scroll flick ripples the grid
     if (Math.abs(dy) > 2) {
       const push = Math.max(-3, Math.min(3, dy * 0.04));
       for (let k = 0; k < VY.length; k++) VY[k] -= push * (0.5 + 0.5 * Math.sin(OX[k] / 140 + hue));
@@ -273,6 +353,7 @@
     ctx.drawImage(fieldCv, 0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     drawGrid();
+    drawLife();
     ctx.lineWidth = 2;
     for (const w of waves) {
       ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 6.283);
@@ -312,31 +393,71 @@
   }
 
   function loop(t) {
-    raf = requestAnimationFrame(loop);
+    rafId = raf(loop);
     if (t - last < frame - 2) return;
     last = t; tick++;
     const t0 = performance.now(); step(); draw(); govern(performance.now() - t0);
   }
 
-  // ---- input ---------------------------------------------------------------------------------------
-  addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.on = true; }, { passive: true });
-  addEventListener('pointerleave', () => { pointer.on = false; }, { passive: true });
-  addEventListener('pointerdown', e => {
-    const hit = shapes.find(c => (c.x - e.clientX) ** 2 + (c.y - e.clientY) ** 2 < (c.s + 18) ** 2);
-    if (hit) kill(hit, hit.kind === 'well' ? 2.6 : 1.3);
-    else { impulse(e.clientX, e.clientY, 5, 180); waves.push({ x: e.clientX, y: e.clientY, r: 0, a: .8, hue }); }
-  }, { passive: true });
-  addEventListener('pointerup', () => { if (phone) pointer.on = false; }, { passive: true });
-  addEventListener('pointercancel', () => { pointer.on = false; }, { passive: true });
-  let resizeT = 0;
-  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { build(); if (still) draw(); }, 150); });
-  document.addEventListener('visibilitychange', () => {
-    cancelAnimationFrame(raf);
-    if (!document.hidden && !still) raf = requestAnimationFrame(loop);
-  });
-
   build();
   for (const k of ['hunter', 'spinner', 'splitter', 'orbiter', 'dart', 'dart', 'dart']) { const c = spawn(k, { x: W * (.1 + Math.random() * .8), y: H * (.1 + Math.random() * .8) }); c.age = 60; }
-  if (still) { draw(); return; }
-  raf = requestAnimationFrame(loop);
+  for (let i = 0; i < 12; i++) stepLife();      // start with patterns already under way
+  if (still) draw(); else rafId = raf(loop);
+
+  // the inputs, fed by the page (directly, or as messages to the worker)
+  return {
+    resize(w, h) { env.w = w; env.h = h; build(); if (still) draw(); },
+    move(x, y) { pointer.x = x; pointer.y = y; pointer.on = true; },
+    leave() { pointer.on = false; },
+    down(x, y) {
+      const hit = shapes.find(c => (c.x - x) ** 2 + (c.y - y) ** 2 < (c.s + 18) ** 2);
+      if (hit) kill(hit, hit.kind === 'well' ? 2.6 : 1.3);
+      else { impulse(x, y, 5, 180); waves.push({ x, y, r: 0, a: .8, hue }); const [la, lb] = lifeAt(x, y); place('rpent', la, lb); }
+    },
+    scroll(y) { scrollY = y; },
+    visible(on) { caf(rafId); if (on && !still) rafId = raf(loop); },
+  };
+}
+
+// ---- in the worker: wait for the canvas, then relay the page's messages to the engine ------------
+if (typeof document === 'undefined') {
+  let api = null;
+  self.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'init') api = engine(m.canvas, m.env);
+    else if (api && api[m.type]) api[m.type](...(m.args || []));
+  };
+  return;
+}
+
+// ---- on the page --------------------------------------------------------------------------------
+const cv = document.getElementById('backdrop');
+if (!cv || !cv.getContext) return;
+document.body.classList.add('neon');
+const phone = matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1;
+if (phone) document.body.classList.add('neon-lite');
+const env = { w: innerWidth, h: innerHeight, phone, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              dpr: phone ? 1 : Math.min(devicePixelRatio || 1, 1.5), scrollY: scrollY };
+let send;
+const src = document.currentScript && document.currentScript.src;
+if (src && cv.transferControlToOffscreen && typeof Worker !== 'undefined') {
+  try {
+    const off = cv.transferControlToOffscreen(), w = new Worker(src);
+    w.postMessage({ type: 'init', canvas: off, env }, [off]);
+    send = (type, ...args) => w.postMessage({ type, args });
+  } catch (e) { send = null; }
+}
+if (!send) { const api = engine(cv, env); send = (type, ...args) => api[type](...args); }
+
+let lastMove = 0;
+addEventListener('pointermove', e => { const t = performance.now(); if (t - lastMove > 30) { lastMove = t; send('move', e.clientX, e.clientY); } }, { passive: true });
+addEventListener('pointerleave', () => send('leave'), { passive: true });
+addEventListener('pointercancel', () => send('leave'), { passive: true });
+addEventListener('pointerup', () => { if (phone) send('leave'); }, { passive: true });
+addEventListener('pointerdown', e => send('down', e.clientX, e.clientY), { passive: true });
+let scrollQueued = false;
+addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(() => { scrollQueued = false; send('scroll', scrollY); }); } }, { passive: true });
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => send('resize', innerWidth, innerHeight), 150); });
+document.addEventListener('visibilitychange', () => send('visible', !document.hidden));
 })();
