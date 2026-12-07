@@ -537,7 +537,7 @@ const ICONS = {
   unlock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2', 'M7 11V7a5 5 0 0 1 9.9-1'],
   external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
 };
-const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server', vps: 'server', training: 'heart', reader: 'book' };
+const PROJECT_ICON = { finance: 'wallet', trading: 'trend', kraken: 'coins', focus: 'target', bloc: 'heart', recipes: 'food', tv: 'tv', server: 'server', vps: 'server', training: 'heart', coach: 'target', reader: 'book' };
 function icon(name) {
   const svg = S('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
   (ICONS[name] || ICONS.overview).forEach(d => svg.append(S('path', { d })));

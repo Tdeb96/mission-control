@@ -82,6 +82,19 @@ projects:
       - { type: systemd, label: Training app, unit: training-web.service, user: true }
       - { type: http, label: Training app answers, url: "http://127.0.0.1:8400/api/status" }
 
+  - id: coach
+    group: health
+    name: Coach
+    where: home server (Claude Code) + intervals.icu
+    repo: Tdeb96/coach
+    links:
+      - { label: Plan, url: "https://homeserverthijs.tailee828e.ts.net/training/#calendar" }
+      - { label: Notes, url: "https://github.com/Tdeb96/coach/tree/main/log" }
+    provider: coach
+    checks:
+      - { type: systemd, label: Coach tools, unit: coach-tools.service, user: true }
+      - { type: systemd, label: Sunday timer, unit: coach-weekly.timer, user: true }
+
   - id: reader
     group: mind
     name: Reader

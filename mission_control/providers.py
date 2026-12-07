@@ -675,6 +675,41 @@ def host(ctx, project: dict) -> tuple[Metrics, Checks]:
     return metrics, checks
 
 
+# ---- coach: the training coach (~/projects/coach) — weekly review on Sunday 21:00, /coach on Telegram ----
+
+COACH_STATE = Path.home() / ".local/state/coach"
+
+
+def coach(ctx, project: dict) -> tuple[Metrics, Checks]:
+    def read(name):
+        try:
+            return json.loads((COACH_STATE / name).read_text())
+        except (OSError, ValueError):
+            return None
+    run_, st = read("last-run.json"), read("status.json")
+    now = time.time()
+    ago = lambda ts: (f"{int((now - ts) // 3600)} h ago" if now - ts < 86400 else f"{int((now - ts) // 86400)} d ago")  # noqa: E731
+    metrics: Metrics = []
+    if st:
+        wk = time.strftime("%d %b", time.strptime(st["week_of"], "%Y-%m-%d"))
+        metrics += [{"label": "This plan", "value": st.get("phase") or "—", "sub": f"week of {wk} · {st.get('verdict') or ''}".strip(" ·")},
+                    {"label": "Next test", "value": (st.get("next_test") or "—").split(";")[0][:28], "sub": st.get("focus", "")[:90]}]
+    if run_:
+        metrics.append({"label": "Last review", "value": ago(run_["ts"]), "sub": (f"{run_.get('secs', 0) // 60} min · usage ≈ ${run_['cost']:.2f}" if run_.get("cost") else "")
+                        if run_.get("ok") else "failed", "tone": None if run_.get("ok") else "bad"})
+    if not run_:
+        check = Result(OK, "no run yet — first review Sunday 21:00")
+    elif not run_.get("ok"):
+        check = Result(FAIL, f"last review failed: {run_.get('error', '')[:120]}")
+    elif now - run_["ts"] > 8 * 86400:
+        check = Result(WARN, f"no review for {int((now - run_['ts']) // 86400)} days")
+    else:
+        check = Result(OK, f"reviewed {ago(run_['ts'])}, planned the week of {run_.get('week_of')}")
+    if st:
+        ctx.store.put(f"panel:{project['id']}", {"status": st})
+    return metrics, [("Weekly review", check)]
+
+
 PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval in seconds)
     "finance": (finance, 300),
     "focus_guard": (focus_guard, 60),
@@ -684,4 +719,5 @@ PROVIDERS: dict[str, tuple[Callable, int]] = {   # name -> (function, interval i
     "vercel": (vercel, 300),
     "vps_host": (vps_host, 120),
     "training": (training, 600),
+    "coach": (coach, 300),
 }
