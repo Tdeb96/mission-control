@@ -47,6 +47,10 @@ button, input { font: inherit; color: inherit; }
 /* ---- background: neon backdrop (backdrop.js) — warping grid, neon shapes, sparks; replaces the aurora when it runs */
 #backdrop { position: fixed; inset: 0; z-index: -3; pointer-events: none; }
 body.neon .aurora { display: none; }
+#backdrop { transform: translateZ(0); }
+/* phones: every glass card re-blurs the moving backdrop each frame — a smaller radius keeps that cheap */
+body.neon-lite .card, body.neon-lite .window, body.neon-lite .rail, body.neon-lite .chip, body.neon-lite .stat {
+  -webkit-backdrop-filter: blur(8px) saturate(150%); backdrop-filter: blur(8px) saturate(150%); }
 /* ---- background: living aurora — drifting blobs, sweeping ribbons, bokeh, a glow that follows you */
 .aurora { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 120%, #0b1730 0%, var(--bg) 62%); }
 .blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .6; will-change: transform; animation: drift-a 28s ease-in-out infinite alternate; }
