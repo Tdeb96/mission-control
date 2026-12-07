@@ -461,7 +461,7 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         calendar = {
             "days": [{"date": d["date"],
                       "done": [{"name": clip(a["name"], 40), "sport": a["sport"], "secs": a["secs"]} for a in d["done"]],
-                      "planned": [{"name": clip(p["name"], 40), "sport": p["sport"], "secs": p["secs"], "done": p["done"]} for p in d["planned"]],
+                      "planned": [{"id": p.get("id"), "name": clip(p["name"], 40), "sport": p["sport"], "secs": p["secs"], "done": p["done"]} for p in d["planned"]],
                       "notes": [clip(n["name"], 60) for n in d["notes"]]} for d in cal["days"]],
             "weeks": cal["weeks"],
         }

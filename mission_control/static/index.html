@@ -300,12 +300,25 @@ body.neon-lite .card, body.neon-lite .window, body.neon-lite .rail, body.neon-li
 .tcal .wk .bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; margin-top: 3px; }
 .tcal .wk .bar i { display: block; height: 100%; background: var(--ok); }
 .project .tcal { margin-top: 14px; }
+.tcal-card.promoted { margin: 14px 0 0; }
+.today-link { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; padding: 11px 14px; border-radius: 14px; text-decoration: none;
+  background: rgba(250, 204, 21, .1); border: 1px solid rgba(250, 204, 21, .35); color: var(--text); }
+.today-link:hover { background: rgba(250, 204, 21, .16); }
+.today-link .tl-k { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--warn); white-space: nowrap; }
+.today-link b { font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-link .tl-m { color: var(--muted); font-size: 12.5px; white-space: nowrap; margin-left: auto; }
+.today-link .tl-go { color: var(--warn); font-weight: 800; }
+.today-link.done { background: rgba(74, 222, 128, .08); border-color: rgba(74, 222, 128, .3); } .today-link.done .tl-k, .today-link.done .tl-go { color: var(--ok); }
+.today-link.rest { background: rgba(255, 255, 255, .04); border-color: var(--stroke); } .today-link.rest .tl-k, .today-link.rest .tl-go { color: var(--muted); }
+.tcal .ev .short { display: none; }
 @media (max-width: 760px) {
   .tcal { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .tcal .wk { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
   .tcal .wk .bar { flex: 1; margin: 0 10px; }
   .tcal .cell { min-height: 50px; padding: 4px 3px; }
-  .tcal .ev { font-size: 0; padding: 0; height: 6px; border-radius: 3px; }
+  .tcal .ev { font-size: 0; padding: 3px 0; border-radius: 6px; text-align: center; }
+  .tcal .ev .short { display: block; white-space: nowrap; font-size: 10px; font-weight: 800; line-height: 1.2; }
+  .tcal .ev.plan, .tcal .ev.missed { border-width: 1.5px; }
   .tcal .ev.note { display: none; }
   .tcal .dn.wkh { display: none; }
 }
@@ -871,6 +884,12 @@ const TRAINING_URL = 'https://homeserverthijs.tailee828e.ts.net/training/';
 const fmtDur = s => { const t = Math.round((s || 0) / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h${pad(m)}` : `${m}m`; };
 const localIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+// on phones each event is a chip with a short label: the duration, or "Gym"
+function shortTag(x) {
+  const gym = x.sport === 'strength' || /gym|strength/i.test(x.name || '');
+  return $('span', 'short', gym ? 'Gym' : x.secs ? fmtDur(x.secs).replace(/h00$/, 'h') : (x.name || '').split(/[\s:·-]+/)[0].slice(0, 5));
+}
+
 // This week and next: done (filled, by sport), planned (dashed), missed (red dashed), coach notes.
 function trainingCalendar(cal) {
   const grid = $('div', 'tcal');
@@ -882,9 +901,9 @@ function trainingCalendar(cal) {
       const cell = $('a', 'cell' + (d.date === today ? ' today' : d.date < today ? ' past' : ''));
       cell.href = `${TRAINING_URL}#calendar/${d.date.slice(0, 7)}/${d.date}`; cell.target = '_blank'; cell.rel = 'noopener'; cell.style.textDecoration = 'none';
       cell.append($('span', 'd', String(Number(d.date.slice(8)))));
-      d.done.forEach(a => { const e = $('div', 'ev done', `${a.name} · ${fmtDur(a.secs)}`); e.style.background = SPORT_COLOR[a.sport] || SPORT_COLOR.other; cell.append(e); });
+      d.done.forEach(a => { const e = $('div', 'ev done', `${a.name} · ${fmtDur(a.secs)}`); e.style.background = SPORT_COLOR[a.sport] || SPORT_COLOR.other; e.append(shortTag(a)); cell.append(e); });
       d.planned.filter(p => !p.done).forEach(p => { const missed = d.date < today; const e = $('div', 'ev ' + (missed ? 'missed' : 'plan'), `${p.name}${p.secs ? ' · ' + fmtDur(p.secs) : ''}`);
-        if (!missed) e.style.borderColor = SPORT_COLOR[p.sport] || SPORT_COLOR.other; cell.append(e); });
+        if (!missed) e.style.borderColor = SPORT_COLOR[p.sport] || SPORT_COLOR.other; e.append(shortTag(p)); cell.append(e); });
       cell.title = [...d.done.map(a => `✓ ${a.name}`), ...d.planned.filter(p => !p.done).map(p => `${d.date < today ? '✗' : '○'} ${p.name}`), ...d.notes].join('\n') || 'Rest';
       grid.append(cell);
     });
@@ -937,11 +956,36 @@ function phaseLine(ph) {
 
 function trainingWeek(panel, now) {
   const out = [];
-  if (panel.phase) out.push(phaseLine(panel.phase));
-  const c = panel.coach || (panel.note ? { monday: '', when: '', text: panel.note } : null);
-  if (c && c.text) out.push(coachCallout(c));
-  if (panel.calendar) out.push(trainingCalendar(panel.calendar));
+  if (panel.calendar) out.push(todayLink(panel.calendar), trainingCalendar(panel.calendar));
   return out;
+}
+
+// Today's workout as one link: planned → straight to it (gym → the gym log); done → ticked; rest → the next one
+function todayStatus(cal) {
+  const today = localIso(new Date()), d = cal.days.find(x => x.date === today);
+  const todo = d ? d.planned.filter(p => !p.done) : [];
+  return { today, d, todo, pending: todo.length > 0 };
+}
+function todayLink(cal) {
+  const { today, d, todo } = todayStatus(cal);
+  const a = $('a', 'today-link'); a.target = '_blank'; a.rel = 'noopener';
+  const isGym = p => p.sport === 'strength' || /gym|strength/i.test(p.name);
+  if (todo.length) {
+    const p = todo[0];
+    a.href = isGym(p) && p.id ? `${TRAINING_URL}#gym/${p.id}` : `${TRAINING_URL}#calendar/${today.slice(0, 7)}/${today}`;
+    a.append($('span', 'tl-k', 'Today'), $('b', null, p.name), $('span', 'tl-m', [p.secs ? fmtDur(p.secs) : '', isGym(p) ? 'log it' : ''].filter(Boolean).join(' · ')), $('span', 'tl-go', '→'));
+    return a;
+  }
+  if (d && d.done.length) {
+    a.href = `${TRAINING_URL}#calendar/${today.slice(0, 7)}/${today}`; a.classList.add('done');
+    a.append($('span', 'tl-k', 'Today ✓'), $('b', null, d.done.map(x => x.name).join(', ')), $('span', 'tl-m', fmtDur(d.done.reduce((t, x) => t + (x.secs || 0), 0))), $('span', 'tl-go', '→'));
+    return a;
+  }
+  const nx = cal.days.find(x => x.date > today && x.planned.some(p => !p.done));
+  a.href = nx ? `${TRAINING_URL}#calendar/${nx.date.slice(0, 7)}/${nx.date}` : TRAINING_URL; a.classList.add('rest');
+  a.append($('span', 'tl-k', 'Rest day'), $('b', null, nx ? `Next: ${nx.planned.find(p => !p.done).name}` : 'Nothing planned'),
+    $('span', 'tl-m', nx ? new Date(nx.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' }) : ''), $('span', 'tl-go', '→'));
+  return a;
 }
 
 function renderTrainingCard() {
@@ -952,6 +996,10 @@ function renderTrainingCard() {
   const head = $('div', 'card-head'); head.append($('h3', null, 'Training'));
   const open = $('a', 'aside', 'Open Training ↗'); open.href = TRAINING_URL; open.target = '_blank'; open.rel = 'noopener'; open.style.textDecoration = 'none';
   head.append(open); box.append(head, ...trainingWeek(panel));
+  // while today's workout isn't done, the card sits right under the focus card
+  const pending = todayStatus(panel.calendar).pending, overview = document.getElementById('overview');
+  if (pending && box.parentElement === overview) { document.getElementById('focus').after(box); box.classList.add('promoted'); }
+  if (!pending && box.parentElement !== overview) { overview.insertBefore(box, document.getElementById('today-card')); box.classList.remove('promoted'); }
 }
 
 function projectCard(p, now) {
