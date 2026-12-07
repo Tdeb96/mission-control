@@ -919,7 +919,7 @@ function phaseLine(ph) {
   const chip = $('span', 'phase-chip ' + (ph.kind === 'recovery' ? 'rcv' : 'bld'), ph.kind === 'recovery' ? 'Recovery · deload' : `${ph.label} of ${ph.of}`);
   box.append(chip, $('span', 'phase-focus', ph.focus));
   const bits = [];
-  if (ph.next) bits.push(`Next week: ${ph.next_kind === 'recovery' ? 'recovery (deload)' : ph.next}`);
+  if (ph.next) bits.push(`Next: ${ph.next_kind === 'recovery' ? 'deload' : ph.next}`);
   if (ph.test) { const d = Math.round((new Date(ph.test.date + 'T12:00') - new Date()) / 864e5); bits.push(`${ph.test.label} ${ph.test.approx ? '~' : ''}in ${Math.max(0, d)} d`); }
   if (bits.length) box.append($('span', 'phase-next', bits.join(' · ')));
   return box;
