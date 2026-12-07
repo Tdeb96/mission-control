@@ -477,7 +477,21 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
             coach = {"monday": str(start), "when": when, "title": clip(hit[0].get("name") or "", 80),
                      "text": clip(hit[0].get("description") or hit[0].get("name") or "", 900)}
             break
+    # Where we are in the coach's season plan (~/projects/coach/plan/season.json)
+    phase = None
+    try:
+        season = json.loads((Path.home() / "projects/coach/plan/season.json").read_text())
+        wk = {w["week_of"]: w for w in season.get("weeks", [])}
+        cur, nxt = wk.get(str(monday)), wk.get(str(next_monday))
+        if cur:
+            in_block = [w for w in season["weeks"] if w.get("block") == cur.get("block") and w.get("phase") == "build"]
+            phase = {"label": cur["label"], "kind": cur["phase"], "of": len(in_block), "focus": clip(cur.get("focus", ""), 160),
+                     "next": (nxt or {}).get("label"), "next_kind": (nxt or {}).get("phase"),
+                     "test": next((t for t in season.get("tests", []) if not t.get("done") and t["date"] >= str(today)), None)}
+    except (OSError, ValueError, KeyError):
+        pass
     ctx.store.put(f"panel:{project['id']}", {
+        "phase": phase,
         "calendar": calendar,
         "health": readiness(wellness, today),
         "week": week,
