@@ -7,7 +7,7 @@ reviews risky actions; anything it blocks is reported back, not retried around).
 
 Code changes go on a branch with a preview, and "ship" merges them — see SYSTEM below.
 
-Commands: /new  /stop  /status  /help
+Commands: /new  /stop  /status  /help  /coach <message> (the training coach, ~/projects/coach)
     uv run python -m mission_control inbox
 """
 from __future__ import annotations
@@ -29,6 +29,8 @@ log = logging.getLogger("inbox")
 
 HOME = Path.home()
 CLAUDE = str(HOME / ".local/bin/claude")
+COACH = HOME / "projects/coach/coach"   # the training coach: its own folder, tools and memory
+COACH_TAG = "\x00coach "
 WORKDIR = HOME / "projects"
 STATE = HOME / ".local/state/mission-control/inbox.json"
 OUTBOX = HOME / ".local/state/mission-control/outbox"   # images Claude saves here are sent as photos
@@ -140,10 +142,23 @@ class Inbox:
         elif cmd == "/status":
             busy = f"Working for {int(time.time() - self.started) // 60} min on: {self.current[:120]}" if self.proc and self.proc.poll() is None else "Idle."
             self.say(f"{busy}\nWaiting: {self.jobs.qsize()}\nConversation: {'continuing' if self.state['session'] else 'new'}")
+        elif cmd == "/coach":
+            msg = text.split(None, 1)[1].strip() if len(text.split(None, 1)) > 1 else ""
+            if not msg:
+                self.say("Send /coach and your message, e.g. /coach knee was 2/10 on squats, Friday felt hard. /coach new starts a fresh chat with the coach.")
+            elif msg.lower() == "new":
+                self.state["coach_session"] = None
+                self.save()
+                self.say("Fresh chat with the coach.")
+            else:
+                if self.proc and self.proc.poll() is None:
+                    self.say(f"Queued — I'll pass it to the coach once the current job is done ({self.jobs.qsize() + 1} waiting).")
+                self.jobs.put(COACH_TAG + msg)
         elif cmd in ("/help", "/start"):
             self.say("Tell me what to do on the home server — I run Claude Code in ~/projects and answer here.\n"
                      "Code changes go on a branch first; reply \"ship\" to merge and deploy.\n"
-                     "/new fresh conversation · /stop stop the running job · /status what's going on")
+                     "/new fresh conversation · /stop stop the running job · /status what's going on\n"
+                     "/coach <message> talk to your training coach (/coach new: fresh chat)")
         else:
             if self.proc and self.proc.poll() is None:
                 self.say(f"Queued — I'll start once the current job is done ({self.jobs.qsize() + 1} waiting).")
@@ -153,7 +168,43 @@ class Inbox:
     def work(self) -> None:
         while True:
             text = self.jobs.get()
-            self.run(text)
+            if text.startswith(COACH_TAG):
+                self.run_coach(text[len(COACH_TAG):])
+            else:
+                self.run(text)
+
+    def run_coach(self, msg: str) -> None:
+        """A message for the coach: ./coach chat in its own folder (own instructions, tools, memory)."""
+        args = ["/usr/bin/python3", str(COACH), "chat", msg]
+        if self.state.get("coach_session"):
+            args += ["--resume", self.state["coach_session"]]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("TELEGRAM_")}
+        self.current, self.started = "/coach " + msg, time.time()
+        typing = threading.Event()
+        def keep_typing() -> None:
+            while not typing.wait(5):
+                _api("sendChatAction", timeout=10, chat_id=self.chat, action="typing")
+        threading.Thread(target=keep_typing, daemon=True).start()
+        try:
+            self.proc = subprocess.Popen(args, cwd=COACH.parent, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            out, err = self.proc.communicate(timeout=JOB_TIMEOUT)
+            if self.proc.returncode and self.proc.returncode < 0:
+                return
+            try:
+                res = json.loads(out.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                self.say(f"The coach failed (exit {self.proc.returncode}). {err.strip()[-300:]}")
+                return
+            if res.get("session_id"):
+                self.state["coach_session"] = res["session_id"]
+                self.save()
+            self.say("🏋️ " + (res.get("result") or res.get("error") or "(no answer)"))
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.say("The coach took too long; try again.")
+        finally:
+            typing.set()
+            self.proc, self.current = None, None
 
     def run(self, text: str) -> None:
         args = [CLAUDE, "-p", text, "--output-format", "json", "--permission-mode", "auto",
@@ -212,6 +263,7 @@ def run() -> None:
         {"command": "new", "description": "Start a fresh conversation"},
         {"command": "stop", "description": "Stop the running job"},
         {"command": "status", "description": "What's running"},
+        {"command": "coach", "description": "Talk to your training coach"},
         {"command": "help", "description": "How this works"},
     ])
     threading.Thread(target=inbox.work, daemon=True, name="claude").start()
