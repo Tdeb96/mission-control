@@ -44,6 +44,9 @@ body {
 a { color: inherit; }
 button, input { font: inherit; color: inherit; }
 
+/* ---- background: neon backdrop (backdrop.js) — warping grid, neon shapes, sparks; replaces the aurora when it runs */
+#backdrop { position: fixed; inset: 0; z-index: -3; pointer-events: none; }
+body.neon .aurora { display: none; }
 /* ---- background: living aurora — drifting blobs, sweeping ribbons, bokeh, a glow that follows you */
 .aurora { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 120%, #0b1730 0%, var(--bg) 62%); }
 .blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .6; will-change: transform; animation: drift-a 28s ease-in-out infinite alternate; }
@@ -426,6 +429,8 @@ details.more[open] summary .chev { transform: rotate(90deg); }
 </style>
 </head>
 <body>
+<canvas id="backdrop" aria-hidden="true"></canvas>
+<script src="backdrop.js" defer></script>
 <div class="aurora" id="aurora" aria-hidden="true">
   <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="blob d"></div><div class="blob e"></div><div class="blob f"></div>
   <div class="ribbon r1"></div><div class="ribbon r2"></div>
