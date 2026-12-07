@@ -11,6 +11,7 @@ import logging
 import hashlib
 import hmac
 import json
+from pathlib import Path
 import os
 import shutil
 import time
@@ -319,6 +320,7 @@ echo "@@load"; cat /proc/loadavg; nproc
 echo "@@uptime"; cat /proc/uptime
 echo "@@units"; systemctl is-active """ + " ".join(VPS_UNITS) + r"""
 echo "@@failed"; systemctl --failed --no-legend --plain | awk '{print $1}' | head -5
+echo "@@security"; sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin) '; echo "f2b $(systemctl is-active fail2ban)"; echo "uu $(systemctl is-active unattended-upgrades)"; [ -f /var/run/reboot-required ] && echo "reboot $(stat -c %Y /var/run/reboot-required)"; fail2ban-client status sshd 2>/dev/null | awk -F'\t' '/Currently banned/ {print "banned " $2}'
 """
 
 
@@ -357,6 +359,18 @@ def vps_host(ctx, project: dict) -> tuple[Metrics, Checks]:
                             f"not running: {', '.join(down)}" if down else "tunnel, tailscale, orders, watchdog, Claude: all running")),
         ("Failed units", Result(WARN if failed else OK, ", ".join(failed) if failed else "none")),
     ]
+    # Hardening (Dec 2026): it holds hot wallets and its SSH faces the internet — keys only, fail2ban, patched.
+    sv = dict(l.split(" ", 1) for l in sec.get("security", []) if " " in l)
+    weak = [x for x, bad in (("password logins on", sv.get("passwordauthentication") != "no"),
+                             ("root password login on", sv.get("permitrootlogin") not in ("without-password", "prohibit-password", "no")),
+                             ("fail2ban off", sv.get("f2b") != "active"), ("auto-updates off", sv.get("uu") != "active")) if bad]
+    checks.append(("SSH hardening", Result(FAIL if weak else OK, ", ".join(weak) if weak else
+                                           f"keys only, fail2ban on ({sv.get('banned', '0').strip()} banned), auto security updates")))
+    if "reboot" in sv:
+        days = (time.time() - float(sv["reboot"])) / 86400
+        checks.append(("Reboot for updates", Result(WARN if days > 3 else OK, f"pending for {days:.0f} days" if days >= 1 else "pending (new kernel)")))
+    else:
+        checks.append(("Reboot for updates", Result(OK, "none pending")))
     return metrics, checks
 
 
@@ -638,6 +652,26 @@ def host(ctx, project: dict) -> tuple[Metrics, Checks]:
     checks.append(("Tailnet", Result(OK if ts.get("BackendState") == "Running" else FAIL,
                                      f"{sum(p['online'] for p in peers) + 1} of {len(peers) + 1} devices online"
                                      if ts.get("BackendState") == "Running" else f"Tailscale is {ts.get('BackendState') or 'not answering'}")))
+    # Security updates that only take effect after a reboot (kernel, libc)
+    rr = Path("/var/run/reboot-required")
+    if rr.exists():
+        days = (time.time() - rr.stat().st_mtime) / 86400
+        pkgs = Path("/var/run/reboot-required.pkgs")
+        n = len(set(pkgs.read_text().split())) if pkgs.exists() else 0
+        checks.append(("Reboot for updates", Result(WARN if days > 3 else OK, f"pending {days:.0f} days ({n} packages)")))
+    else:
+        checks.append(("Reboot for updates", Result(OK, "none pending")))
+    # SSH: only reachable from the home network, but that includes the TV and smart devices — keys only
+    pw = None
+    for f in [Path("/etc/ssh/sshd_config.d") / x for x in sorted(os.listdir("/etc/ssh/sshd_config.d"))] + [Path("/etc/ssh/sshd_config")]:
+        try:
+            for line in f.read_text().splitlines():
+                parts = line.split()
+                if pw is None and len(parts) >= 2 and parts[0].lower() == "passwordauthentication":
+                    pw = parts[1].lower()
+        except OSError:
+            pass
+    checks.append(("SSH passwords", Result(OK if pw == "no" else WARN, "keys only" if pw == "no" else "password logins allowed (home network)")))
     return metrics, checks
 
 
