@@ -16,7 +16,7 @@
  * Usage: <canvas id="backdrop"></canvas><script src="backdrop.js" defer></script>  (mounts itself)
  *    or: load the script, then NeonBackdrop.mount(canvas, { tv: true })    (e.g. the Home Assistant TV card)
  */
-(() => {
+(function neonBackdrop() {
 // ================================================================================================
 // The engine: runs in a Web Worker on an OffscreenCanvas when the browser can (the page's own thread
 // stays free for scrolling and taps), or on the page as a fallback. It never touches the DOM.
@@ -432,7 +432,6 @@ if (typeof document === 'undefined') {
 }
 
 // ---- on the page: NeonBackdrop.mount(canvas, { tv }) — or automatically for <canvas id="backdrop"> ------
-const SRC = document.currentScript && document.currentScript.src;
 function mount(cv, opts = {}) {
   if (!cv || !cv.getContext || cv.dataset.neon) return null;
   cv.dataset.neon = '1';
@@ -441,12 +440,17 @@ function mount(cv, opts = {}) {
   const env = { w: innerWidth, h: innerHeight, phone, tv, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
                 dpr: phone || tv ? 1 : Math.min(devicePixelRatio || 1, 1.5), scrollY: scrollY };
   let send;
-  if (SRC && cv.transferControlToOffscreen && typeof Worker !== 'undefined') {
-    try {
-      const off = cv.transferControlToOffscreen(), w = new Worker(SRC);
+  // The worker is built from this very function's source (a blob URL has the page's origin), so it also
+  // works when the script was loaded from another site — e.g. the Home Assistant cast receiver.
+  // Create the worker before transferring the canvas: after a transfer there is no way back.
+  if (cv.transferControlToOffscreen && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+    let w = null;
+    try { w = new Worker(URL.createObjectURL(new Blob(['(' + neonBackdrop.toString() + ')()'], { type: 'text/javascript' }))); } catch (e) { w = null; }
+    if (w) {
+      const off = cv.transferControlToOffscreen();
       w.postMessage({ type: 'init', canvas: off, env }, [off]);
       send = (type, ...args) => w.postMessage({ type, args });
-    } catch (e) { send = null; }
+    }
   }
   if (!send) { const api = engine(cv, env); send = (type, ...args) => api[type](...args); }
   let resizeT = 0;
