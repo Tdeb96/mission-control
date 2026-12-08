@@ -152,7 +152,18 @@ def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
                 or ", ".join(d for d, b in blocked.items() if b) + " blocked",
          "tone": "bad" if unlocked else "good"},
     ]
-    return metrics, []
+    # Browsers with the Focus Guard add-on (the work laptop): did they check in recently?
+    checks: Checks = []
+    seen = st.get("addon_seen") or {}
+    for dev in [d for d, c in (cfg.get("devices") or {}).items() if c.get("addon")]:
+        if dev not in seen:
+            checks.append((f"Add-on: {dev}", Result(OK, "not connected yet — install the add-on and paste the link")))
+            continue
+        ago = time.time() - seen[dev]
+        # it checks in every minute while Firefox runs; a day without means it's off or removed
+        checks.append((f"Add-on: {dev}", Result(WARN if ago > 26 * 3600 else OK,
+                                               f"last check-in {int(ago // 60)} min ago" if ago < 3600 else f"last check-in {ago / 3600:.0f} h ago")))
+    return metrics, checks
 
 
 # ---- Kraken DCA --------------------------------------------------------------------------------
