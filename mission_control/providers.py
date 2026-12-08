@@ -665,10 +665,14 @@ def host(ctx, project: dict) -> tuple[Metrics, Checks]:
     # The tailnet (VPN) as this server sees it: which devices are online right now
     ts = json.loads(run(["tailscale", "status", "--json"]) or "{}")
     me = ts.get("Self") or {}
-    peers = [{"name": clip(p.get("HostName"), 30), "online": bool(p.get("Online")), "tags": p.get("Tags") or []}
-             for p in (ts.get("Peer") or {}).values()]
+    def dev(p, me=False):
+        return {"name": clip((p.get("DNSName") or "").split(".")[0] or p.get("HostName"), 30), "online": True if me else bool(p.get("Online")), "tags": p.get("Tags") or [],
+                "os": p.get("OS"), "ip": (p.get("TailscaleIPs") or [""])[0], "last_seen": p.get("LastSeen"), "self": me,
+                "exit": bool(p.get("ExitNode")), "funnel": bool(p.get("Capabilities") and "funnel" in p.get("Capabilities"))}
+    peers = [dev(p) for p in (ts.get("Peer") or {}).values()]
     ctx.store.put(f"panel:{project['id']}", {
         "tailnet": {"state": ts.get("BackendState"), "self_online": bool(me.get("Online", ts.get("BackendState") == "Running")),
+                    "self": dev(me, True) if me else None,
                     "peers": peers, "online": sum(p["online"] for p in peers) + 1, "total": len(peers) + 1},
     })
     checks.append(("Tailnet", Result(OK if ts.get("BackendState") == "Running" else FAIL,

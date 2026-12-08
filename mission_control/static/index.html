@@ -333,6 +333,23 @@ body.neon-lite .card, body.neon-lite .window, body.neon-lite .rail, body.neon-li
 .project.wide { grid-column: span 2; }
 .project.wide .metric .s { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 @media (max-width: 1080px) { .project.wide { grid-column: auto; } }
+.sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(2, 4, 10, .55); display: flex; align-items: center; justify-content: center; padding: 20px;
+  animation: fade .15s ease; }
+.sheet { width: min(560px, 100%); max-height: 80vh; overflow-y: auto; border-radius: 22px; padding: 18px 18px 14px; background: rgba(14, 20, 34, .78);
+  border: 1px solid var(--stroke); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.sheet-head h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.sheet-sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.sheet-x { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--stroke); background: rgba(255, 255, 255, .06); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+.sheet-label { margin: 14px 2px 6px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.sheet-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 10px; border-radius: 12px; border: 0; background: none; color: var(--text); text-align: left; font: inherit; }
+button.sheet-row { cursor: pointer; } button.sheet-row:hover { background: rgba(255, 255, 255, .06); }
+.sheet-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.sr-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sr-t b { font-size: 14px; } .sr-t span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-a { font-size: 12px; color: var(--muted); white-space: nowrap; }
+@keyframes fade { from { opacity: 0; } }
+@media (max-width: 760px) { .sheet-bg { align-items: flex-end; padding: 0; } .sheet { border-radius: 22px 22px 0 0; max-height: 85vh; padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
 .phase { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-top: 10px; font-size: 13px; }
 .phase-chip { font-size: 11.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-shadow: none; white-space: nowrap; }
 .phase-chip.bld { background: rgba(56,189,248,.22); color: #bae6fd; border: 1px solid rgba(56,189,248,.45); }
@@ -1085,28 +1102,69 @@ function renderSys() {
   const box = document.getElementById('sys'); box.replaceChildren();
   const P = id => data.projects.find(p => p.id === id);
   const metric = (p, label) => ((p && p.metrics && p.metrics.items) || []).find(m => m.label === label);
-  const chip = (status, name, detail, title) => {
+  const chip = (status, name, detail, title, sheetKind) => {
     const c = $('button', 'chip-sys'); c.type = 'button'; c.title = title || '';
     const dot = $('i'); dot.style.background = COLOR[status] || COLOR.unknown;
     c.append(dot, $('b', null, name)); if (detail) c.append($('span', null, detail));
-    c.addEventListener('click', () => { view = 'systems'; history.replaceState(null, '', '#systems'); render(); });
+    c.addEventListener('click', () => openSheet(sheetKind));
     return c;
   };
   const home = P('server'), vps = P('vps');
   if (home) {
     const disk = metric(home, 'Disk'), up = metric(home, 'Up');
-    box.append(chip(home.status, 'Home server', [disk && `disk ${disk.value}`, up && `up ${up.value}`].filter(Boolean).join(' · '), WORD[home.status]));
+    box.append(chip(home.status, 'Home server', [disk && `disk ${disk.value}`, up && `up ${up.value}`].filter(Boolean).join(' · '), 'Projects on the home server', 'home'));
   }
   if (vps) {
     const disk = metric(vps, 'Disk'), mem = metric(vps, 'Memory free');
-    box.append(chip(vps.status, 'VPS', [disk && `disk ${disk.value}`, mem && `${mem.value} free`].filter(Boolean).join(' · '), WORD[vps.status]));
+    box.append(chip(vps.status, 'VPS', [disk && `disk ${disk.value}`, mem && `${mem.value} free`].filter(Boolean).join(' · '), 'Projects on the VPS', 'vps'));
   }
   const t = home && home.panel && home.panel.tailnet;
   if (t) {
     const all = t.online === t.total, running = t.state === 'Running';
     box.append(chip(!running ? 'fail' : all ? 'ok' : 'warn', 'VPN', running ? `${t.online}/${t.total} online` : t.state || 'down',
-      (t.peers || []).map(p => `${p.online ? '●' : '○'} ${p.name}`).join('\n')));
+      'Devices on the VPN', 'vpn'));
   }
+}
+
+// ---- location sheets: what runs on the home server / the VPS, and who is on the VPN -------------------
+function openSheet(kind) {
+  document.querySelector('.sheet-bg')?.remove();
+  const bg = $('div', 'sheet-bg'), sh = $('div', 'sheet'); sh.setAttribute('role', 'dialog'); bg.append(sh);
+  const close = () => bg.remove();
+  bg.addEventListener('click', e => { if (e.target === bg) close(); });
+  addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); removeEventListener('keydown', esc); } });
+  const P = id => data.projects.find(p => p.id === id), M = (p, l) => ((p && p.metrics && p.metrics.items) || []).find(m => m.label === l);
+  const head = (title, sub) => { const h = $('div', 'sheet-head'); const t = $('div'); t.append($('h3', null, title)); if (sub) t.append($('div', 'sheet-sub', sub));
+    const x = $('button', 'sheet-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', close); h.append(t, x); sh.append(h); };
+  const row = (status, name, detail, aside, onClick) => {
+    const r = $(onClick ? 'button' : 'div', 'sheet-row'); if (onClick) { r.type = 'button'; r.addEventListener('click', onClick); }
+    const d = $('i', 'dot'); d.style.background = COLOR[status] || COLOR.unknown;
+    const t = $('div', 'sr-t'); t.append($('b', null, name)); if (detail) t.append($('span', null, detail));
+    r.append(d, t); if (aside) r.append($('span', 'sr-a', aside)); sh.append(r); };
+  const goTo = p => () => { close(); view = p.group || 'overview'; history.replaceState(null, '', '#' + view); render();
+    requestAnimationFrame(() => { const el = document.getElementById('p-' + p.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); };
+  const firstMetric = p => { const m = p.metrics && p.metrics.items && p.metrics.items[0]; return m ? `${m.label}: ${m.value}` : (p.where || ''); };
+
+  if (kind === 'home' || kind === 'vps') {
+    const host = P(kind === 'home' ? 'server' : 'vps');
+    const facts = ['Disk', 'Memory free', 'Up'].map(l => M(host, l)).filter(Boolean).map(m => `${m.label.toLowerCase()} ${m.value}`).join(' · ');
+    head(kind === 'home' ? 'Home server' : 'VPS', facts);
+    const here = data.projects.filter(p => p.id !== host.id && (p.where || '').toLowerCase().includes(kind === 'home' ? 'home server' : 'vps'));
+    sh.append($('div', 'sheet-label', `${here.length} projects`));
+    here.forEach(p => row(p.status, p.name, firstMetric(p), p.open_problems ? `${p.open_problems} problem${p.open_problems > 1 ? 's' : ''}` : WORD[p.status], goTo(p)));
+    const bad = (host.checks || []).filter(c => c.status !== 'ok');
+    sh.append($('div', 'sheet-label', `Machine · ${(host.checks || []).length - bad.length}/${(host.checks || []).length} checks ok`));
+    (bad.length ? bad : (host.checks || []).slice(0, 6)).forEach(c => row(c.status, c.label, c.message));
+    row(host.status, 'All checks', null, '→', goTo(host));
+  } else {
+    const t = P('server').panel.tailnet;
+    const devs = [t.self, ...(t.peers || [])].filter(Boolean).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+    head('VPN', `${t.online} of ${t.total} devices online · Tailscale ${t.state === 'Running' ? 'running' : t.state}`);
+    const ago = s => { if (!s || s.startsWith('0001')) return ''; const m = Math.round((Date.now() - Date.parse(s)) / 60000); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+    const role = d => d.self ? 'this server' : d.tags.includes('tag:vps') ? 'isolated: reaches nothing' : d.name === 'mission-control-mcp' ? 'public MCP link only' : '';
+    devs.forEach(d => row(d.online ? 'ok' : 'unknown', d.name, [d.os, d.ip, role(d)].filter(Boolean).join(' · '), d.online ? 'online' : `seen ${ago(d.last_seen)}`));
+  }
+  document.body.append(bg);
 }
 
 // ---- header + everything ---------------------------------------------------------------------
