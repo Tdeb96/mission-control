@@ -13,7 +13,8 @@
  *  - an adaptive governor drops glow, then frame rate, then population if frames run long;
  *  - pauses when the tab is hidden; one still frame with prefers-reduced-motion.
  *
- * Usage: <canvas id="backdrop"></canvas><script src="backdrop.js" defer></script>
+ * Usage: <canvas id="backdrop"></canvas><script src="backdrop.js" defer></script>  (mounts itself)
+ *    or: load the script, then NeonBackdrop.mount(canvas, { tv: true })    (e.g. the Home Assistant TV card)
  */
 (() => {
 // ================================================================================================
@@ -22,11 +23,11 @@
 // ================================================================================================
 function engine(cv, env) {
   const ctx = cv.getContext('2d', { alpha: false });
-  const { still, phone } = env;
+  const { still, phone, tv } = env;   // tv: a cast receiver — weak GPU, nobody touching it
   const DPR = env.dpr;
-  let fps = phone ? 30 : 48, frame = 1000 / fps;
-  let bloom = !phone;            // the wide glow passes cost GPU fill: desktop only
-  const gap = phone ? 48 : 54;
+  let fps = tv ? 24 : phone ? 30 : 48, frame = 1000 / fps;
+  let bloom = !phone && !tv;     // the wide glow passes cost GPU fill: desktop only
+  const gap = tv ? 76 : phone ? 48 : 54;
   const raf = self.requestAnimationFrame ? (f => self.requestAnimationFrame(f)) : (f => setTimeout(() => f(performance.now()), frame));
   const caf = self.cancelAnimationFrame ? (id => self.cancelAnimationFrame(id)) : (id => clearTimeout(id));
   let scrollY = env.scrollY;
@@ -137,7 +138,7 @@ function engine(cv, env) {
       glow[k] = g;
       if (g > 0.06) buckets[g > 0.66 ? 2 : g > 0.33 ? 1 : 0].push(a, b);
     }
-    const alpha = [0.07, 0.15, 0.26];
+    const alpha = tv ? [0.04, 0.08, 0.14] : [0.07, 0.15, 0.26];   // dimmer on the TV: text must read across a room
     for (let q = 0; q < 3; q++) {
       const cells = buckets[q]; if (!cells.length) continue;
       ctx.beginPath();
@@ -200,7 +201,7 @@ function engine(cv, env) {
     orbiter:  { hue: 42,  size: 13, speed: 1.3 },
     well:     { hue: 18,  size: 22, speed: 0.15 },
   };
-  const MIX = phone ? { hunter: 1, dart: 5, spinner: 1, splitter: 1, orbiter: 1 } : { hunter: 2, dart: 8, spinner: 2, splitter: 2, orbiter: 1 };
+  const MIX = tv ? { hunter: 1, dart: 6, spinner: 1, splitter: 1, orbiter: 1 } : phone ? { hunter: 1, dart: 5, spinner: 1, splitter: 1, orbiter: 1 } : { hunter: 2, dart: 8, spinner: 2, splitter: 2, orbiter: 1 };
   const dtk = () => 40 / fps;   // motion per frame, so speed doesn't depend on the frame rate
 
   function spawn(kind, at) {
@@ -430,34 +431,41 @@ if (typeof document === 'undefined') {
   return;
 }
 
-// ---- on the page --------------------------------------------------------------------------------
-const cv = document.getElementById('backdrop');
-if (!cv || !cv.getContext) return;
-document.body.classList.add('neon');
-const phone = matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1;
-if (phone) document.body.classList.add('neon-lite');
-const env = { w: innerWidth, h: innerHeight, phone, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
-              dpr: phone ? 1 : Math.min(devicePixelRatio || 1, 1.5), scrollY: scrollY };
-let send;
-const src = document.currentScript && document.currentScript.src;
-if (src && cv.transferControlToOffscreen && typeof Worker !== 'undefined') {
-  try {
-    const off = cv.transferControlToOffscreen(), w = new Worker(src);
-    w.postMessage({ type: 'init', canvas: off, env }, [off]);
-    send = (type, ...args) => w.postMessage({ type, args });
-  } catch (e) { send = null; }
+// ---- on the page: NeonBackdrop.mount(canvas, { tv }) — or automatically for <canvas id="backdrop"> ------
+const SRC = document.currentScript && document.currentScript.src;
+function mount(cv, opts = {}) {
+  if (!cv || !cv.getContext || cv.dataset.neon) return null;
+  cv.dataset.neon = '1';
+  const tv = !!opts.tv;
+  const phone = !tv && (matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1);
+  const env = { w: innerWidth, h: innerHeight, phone, tv, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+                dpr: phone || tv ? 1 : Math.min(devicePixelRatio || 1, 1.5), scrollY: scrollY };
+  let send;
+  if (SRC && cv.transferControlToOffscreen && typeof Worker !== 'undefined') {
+    try {
+      const off = cv.transferControlToOffscreen(), w = new Worker(SRC);
+      w.postMessage({ type: 'init', canvas: off, env }, [off]);
+      send = (type, ...args) => w.postMessage({ type, args });
+    } catch (e) { send = null; }
+  }
+  if (!send) { const api = engine(cv, env); send = (type, ...args) => api[type](...args); }
+  let resizeT = 0;
+  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => send('resize', innerWidth, innerHeight), 150); });
+  document.addEventListener('visibilitychange', () => send('visible', !document.hidden));
+  if (tv) return send;            // nobody touches a TV
+  let lastMove = 0, scrollQueued = false;
+  addEventListener('pointermove', e => { const t = performance.now(); if (t - lastMove > 30) { lastMove = t; send('move', e.clientX, e.clientY); } }, { passive: true });
+  addEventListener('pointerleave', () => send('leave'), { passive: true });
+  addEventListener('pointercancel', () => send('leave'), { passive: true });
+  addEventListener('pointerup', () => { if (phone) send('leave'); }, { passive: true });
+  addEventListener('pointerdown', e => send('down', e.clientX, e.clientY), { passive: true });
+  addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(() => { scrollQueued = false; send('scroll', scrollY); }); } }, { passive: true });
+  return send;
 }
-if (!send) { const api = engine(cv, env); send = (type, ...args) => api[type](...args); }
-
-let lastMove = 0;
-addEventListener('pointermove', e => { const t = performance.now(); if (t - lastMove > 30) { lastMove = t; send('move', e.clientX, e.clientY); } }, { passive: true });
-addEventListener('pointerleave', () => send('leave'), { passive: true });
-addEventListener('pointercancel', () => send('leave'), { passive: true });
-addEventListener('pointerup', () => { if (phone) send('leave'); }, { passive: true });
-addEventListener('pointerdown', e => send('down', e.clientX, e.clientY), { passive: true });
-let scrollQueued = false;
-addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(() => { scrollQueued = false; send('scroll', scrollY); }); } }, { passive: true });
-let resizeT = 0;
-addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => send('resize', innerWidth, innerHeight), 150); });
-document.addEventListener('visibilitychange', () => send('visible', !document.hidden));
+self.NeonBackdrop = { mount };
+const own = document.getElementById('backdrop');
+if (own && mount(own)) {
+  document.body.classList.add('neon');
+  if (matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1) document.body.classList.add('neon-lite');
+}
 })();
