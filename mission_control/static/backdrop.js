@@ -126,9 +126,26 @@ function engine(cv, env) {
     }
     let t = alive; alive = nextAlive; nextAlive = t; t = kind; kind = nextKind; nextKind = t;
     if (silent) return;
+    erode();
     quiet = (pop < N * 0.015 || born < Math.max(3, pop * 0.02)) ? quiet + 1 : 0;   // quiet or frozen → visitors
     if (quiet > 15) { quiet = 0; visitor(); visitor(); }
     else if (pop < N * 0.35 && Math.random() < 0.05) visitor();
+  }
+
+  // Still lifes (blocks, beehives, loaves…) never change and look stuck. After ~20 s a frozen cluster
+  // crumbles: every old cell in its neighbourhood dies at once (killing one cell of a block would just
+  // regrow it), leaving a fading trail and space for passing patterns.
+  const OLD = 160;
+  function erode() {
+    for (let tries = 0; tries < 6; tries++) {
+      const i = Math.floor(Math.random() * N);
+      if (!alive[i] || age[i] < OLD + Math.random() * 120) continue;
+      const x0 = i % C, y0 = (i / C) | 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const j = at(x0 + dx, y0 + dy);
+        if (alive[j] && age[j] > 60) { alive[j] = 0; cr[j] = Math.min(255, cr[j] * 1.8); cg[j] = Math.min(255, cg[j] * 1.8); cb[j] = Math.min(255, cb[j] * 1.8); }
+      }
+    }
   }
 
   // ---- drawing --------------------------------------------------------------------------------------
@@ -147,7 +164,7 @@ function engine(cv, env) {
     const d = img.data;
     for (let i = 0, p = 0; i < N; i++, p += 4) {
       if (alive[i]) {
-        const c = PAL[kind[i]], ag = age[i], flash = ag === 0 ? 0.55 : ag === 1 ? 0.25 : 0, dim = ag > 40 ? 0.7 : 1;   // still lifes settle darker
+        const c = PAL[kind[i]], ag = age[i], flash = ag === 0 ? 0.55 : ag === 1 ? 0.25 : 0, dim = ag > 30 ? Math.max(0.4, 1 - (ag - 30) / 190) : 1;   // still lifes fade as they age
         cr[i] += ((c[0] + (255 - c[0]) * flash) * dim - cr[i]) * 0.45;
         cg[i] += ((c[1] + (255 - c[1]) * flash) * dim - cg[i]) * 0.45;
         cb[i] += ((c[2] + (255 - c[2]) * flash) * dim - cb[i]) * 0.45;
