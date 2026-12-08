@@ -1,0 +1,52 @@
+/* Home-server design system for the Whale Desk (spec: mission-control/DESIGN.md, live: Mission Control /design).
+   Loaded after style.css; it only overrides. Remove this file's <link> in index.html to go back.
+   Dark glass over the shared Game of Life backdrop (backdrop.js); no side accent bars. 2026-12-08 */
+
+/* tokens: one dark glass theme, whatever the theme toggle says (:not(#_) outranks both theme rules) */
+html:root:not(#_) {
+  color-scheme: dark;
+  --bg: #04060d; --surface: rgba(15, 21, 36, .94); --surface2: rgba(255, 255, 255, .07);
+  --line: rgba(255, 255, 255, .12); --line2: rgba(255, 255, 255, .08);
+  --ink: #f3f6fb; --ink2: rgba(232, 238, 250, .72); --ink3: rgba(232, 238, 250, .46);
+  --accent: #38bdf8; --accent-dark: #0ea5e9; --accent-deep: #0284c7; --accent-subtle: rgba(56, 189, 248, .18); --on-accent: #06121f;
+  --s1: #38bdf8; --s2: #fb923c; --s3: #34d399; --s4: #facc15; --s5: #f472b6; --s6: #4ade80; --s7: #a78bfa; --s8: #fb7185;
+  --good: #4ade80; --warn: #facc15; --serious: #fb923c; --crit: #fb7185;
+  --good-ink: #86efac; --good-bg: rgba(74, 222, 128, .16); --crit-bg: rgba(251, 113, 133, .16); --neutral-bg: rgba(148, 163, 184, .14);
+  --seq1: #0c2233; --seq2: #0e4a66; --seq3: #0e7490; --seq4: #22a5c9; --seq5: #67d3f0; --seq6: #c5f1fc;
+  --sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --display: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --shadow: 0 12px 34px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .09); --shadow-micro: none;
+  --r: 18px;
+}
+html { background: var(--bg); }
+body { background: transparent !important; font-feature-settings: "tnum" 1; }   /* a body background would cover the backdrop canvas */
+#backdrop { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -3; pointer-events: none; }
+#themebtn { display: none; }                         /* one theme now */
+
+/* header: a short glass bar (short elements blur fine on iOS) */
+.top { background: rgba(8, 12, 22, .72) !important; border-bottom: 1px solid var(--line); box-shadow: none;
+  backdrop-filter: blur(16px) saturate(160%) !important; -webkit-backdrop-filter: blur(16px) saturate(160%) !important; }
+.brand .mark { background: linear-gradient(135deg, #38bdf8, #a78bfa); }
+#nav a.on, #nav a[aria-current="page"], .subnav a.on, .subnav a[aria-current="page"] { color: #0b1220; background: rgba(255, 255, 255, .92); border-radius: 999px; }
+.subnav { background: rgba(8, 12, 22, .55); }
+
+/* the page: a tinted panel (no blur — iOS darkens tall blurs), cards are glass */
+#view { background: rgba(6, 9, 18, .5); border: 1px solid var(--line); border-radius: 28px; margin-top: 14px; margin-bottom: 24px; }
+.panel, .tile, .poscard, .ledger, .livestrip, .banner, .agcard, .kcard, .ideasvg, .ideadet {
+  background: rgba(255, 255, 255, .06); border-color: var(--line); box-shadow: var(--shadow);
+  backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); }
+@media (max-width: 760px) {
+  .panel, .tile, .poscard, .ledger, .livestrip, .banner, .agcard, .kcard, .ideasvg, .ideadet {
+    backdrop-filter: blur(8px) saturate(150%); -webkit-backdrop-filter: blur(8px) saturate(150%); }
+  #view { border-radius: 20px; }
+}
+
+/* no side accent bars: banners and agent cards get a tint + full border in their colour instead */
+.banner { border-left-width: 1px; }
+.agcard, .kcard { border-left: 1px solid color-mix(in srgb, var(--agc, var(--line)) 55%, transparent);
+  border-color: color-mix(in srgb, var(--agc, var(--line)) 55%, transparent);
+  background: color-mix(in srgb, var(--agc, transparent) 10%, rgba(255, 255, 255, .05)); }
+
+/* controls */
+.pill, .icon-btn, .seg { background: rgba(255, 255, 255, .06); border-color: var(--line); border-radius: 999px; }
+.tip { background: var(--surface); border-color: var(--line); }

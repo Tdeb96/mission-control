@@ -242,6 +242,7 @@ if (typeof document === 'undefined') {
 }
 
 // ---- on the page: NeonBackdrop.mount(canvas, { tv }) — or automatically for <canvas id="backdrop"> ------
+const SELF = document.currentScript && document.currentScript.src;
 function mount(cv, opts = {}) {
   if (!cv || !cv.getContext || cv.dataset.neon) return null;
   cv.dataset.neon = '1';
@@ -250,12 +251,14 @@ function mount(cv, opts = {}) {
   const env = { w: innerWidth, h: innerHeight, phone, tv, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
                 dpr: phone || tv ? 1 : Math.min(devicePixelRatio || 1, 1.5) };
   let send;
-  // The worker is built from this very function's source (a blob URL has the page's origin), so it also
-  // works when the script was loaded from another site — e.g. the Home Assistant cast receiver.
+  // The worker runs this same file: from its own URL when that's on this site (works under a strict CSP
+  // like the Whale Desk's script-src 'self'), else from a blob of this function's source (a blob URL has
+  // the page's origin — needed when the script comes from another site, e.g. the Home Assistant cast receiver).
   // Create the worker before transferring the canvas: after a transfer there is no way back.
   if (cv.transferControlToOffscreen && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
     let w = null;
-    try { w = new Worker(URL.createObjectURL(new Blob(['(' + neonBackdrop.toString() + ')()'], { type: 'text/javascript' }))); } catch (e) { w = null; }
+    try { if (SELF && new URL(SELF).origin === location.origin) w = new Worker(SELF); } catch (e) { w = null; }
+    if (!w) try { w = new Worker(URL.createObjectURL(new Blob(['(' + neonBackdrop.toString() + ')()'], { type: 'text/javascript' }))); } catch (e) { w = null; }
     if (w) {
       const off = cv.transferControlToOffscreen();
       w.postMessage({ type: 'init', canvas: off, env }, [off]);
