@@ -4,8 +4,11 @@
  * meter. Intensity: gym → RPE in the description; rides → keywords in the name (tempo, sweet spot, …),
  * else training load per hour. Same rules as the TV card (homeassistant config/www/calendar-tv-card.js).
  *
- *   WorkoutTiles.strip(days, { today, href })  → element; days = [{ date, items: [{ name, sport, secs, load, rpe, done }] }]
- *   WorkoutTiles.day(day, { today, href, selected, badge }) → one tile
+ *   WorkoutTiles.strip(days, { today, href })  → element; days = [{ date, items: [{ name, sport, secs, load, rpe, done, missed }] }]
+ *   WorkoutTiles.day(day, { today, href, onClick, selected, badge, label }) → one tile
+ * One source for Mission Control (week strip) and the Training app (month calendar, gym log): the Training app
+ * loads this file from Mission Control (/workout-tiles.js). Narrow tiles (a phone's month grid) go compact
+ * automatically: icon, duration and the dots.
  */
 (() => {
   const LEVELS = [null,
@@ -51,18 +54,19 @@
   function day(d, o = {}) {
     const today = o.today || new Date().toLocaleDateString('sv');   // YYYY-MM-DD, local
     const items = d.items || [];
-    const box = el('div', 'wt-day' + (d.date === today ? ' today' : '') + (items.length ? '' : ' off') + (o.selected ? ' sel' : ''));
+    const box = el('div', 'wt-day' + (d.date === today ? ' today' : '') + (items.length ? '' : ' off') + (o.selected ? ' sel' : '') + (d.date < today ? ' past' : ''));
+    if (o.onClick) { box.classList.add('click'); box.addEventListener('click', () => o.onClick(d)); }
     const diff = Math.round((new Date(d.date + 'T12:00') - new Date(today + 'T12:00')) / 864e5);
     box.append(el('div', 'wt-dn', o.label || (diff === 0 ? 'Today' : new Date(d.date + 'T12:00').toLocaleDateString('en-GB', diff > 6 || diff < 0 ? { weekday: 'short', day: 'numeric' } : { weekday: 'short' }))));
     let top = 0;
     for (const x of items) {
       const it = intensity(x), c = LEVELS[it.level].color; top = Math.max(top, it.level);
       const href = o.href && o.href(x, d);
-      const w = el(href ? 'a' : 'div', 'wt-wo' + (x.done ? ' done' : ''));
+      const w = el(href ? 'a' : 'div', 'wt-wo' + (x.done ? ' done' : '') + (x.missed ? ' missed' : ''));
       if (href) { w.href = href; if (o.target) { w.target = o.target; w.rel = 'noopener'; } }
       w.style.setProperty('--ic', c);
       w.append(icon(isGym(x) ? 'strength' : x.sport === 'run' ? 'run' : x.sport === 'ride' ? 'ride' : 'other'), el('div', 'wt-name', x.name));
-      const meta = el('div', 'wt-meta'); const dd = dur(x.secs); if (dd) meta.append(el('b', null, dd)); meta.append(el('span', null, x.done ? 'done ✓' : (o.badge && o.badge(x)) || it.label));
+      const meta = el('div', 'wt-meta'); const dd = dur(x.secs); if (dd) meta.append(el('b', null, dd)); meta.append(el('span', null, x.done ? 'done ✓' : x.missed ? 'missed' : (o.badge && o.badge(x)) || it.label));
       const lv = el('div', 'wt-level'); for (let i = 1; i <= 5; i++) lv.append(el('i', i <= it.level ? 'on' : ''));
       w.append(meta, lv); box.append(w);
     }
@@ -90,6 +94,10 @@
   a.wt-wo:hover { background: rgba(255,255,255,.05); }
   .wt-wo + .wt-wo { margin-top: 4px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.07); }
   .wt-wo.done { opacity: .62; }
+  .wt-wo.missed { opacity: .5; } .wt-wo.missed .wt-meta span { color: #fb7185; }
+  .wt-day.click { cursor: pointer; } .wt-day.click:hover { filter: brightness(1.15); }
+  .wt-day.past { opacity: .85; }
+
   .wt-icon { width: 24px; height: 24px; fill: none; stroke: var(--ic); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .wt-name { font-size: 12.5px; font-weight: 600; line-height: 1.2; width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .wt-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; font-size: 11px; color: var(--muted, #8C95A6); }
@@ -98,7 +106,14 @@
   .wt-level i { width: 6px; height: 6px; border-radius: 2px; background: rgba(255,255,255,.13); }
   .wt-level i.on { background: var(--ic); }
   .wt-rest { margin: auto 0; font-size: 12px; color: var(--faint, #5A6273); }
-  @media (max-width: 760px) {
+  /* compact: when a tile is narrow (a phone's month grid) only the icon, duration and dots remain */
+  .wt-day { container-type: inline-size; }
+  @container (max-width: 74px) {
+    .wt-name, .wt-meta span { display: none; }
+    .wt-icon { width: 18px; height: 18px; }
+    .wt-meta { font-size: 10px; } .wt-level { gap: 1.5px; } .wt-level i { width: 4px; height: 4px; border-radius: 1px; }
+    .wt-dn { font-size: 10px; letter-spacing: .02em; }
+  }  @media (max-width: 760px) {
     .wt-strip { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
     .wt-strip::-webkit-scrollbar { display: none; }
     .wt-day { flex: 0 0 92px; scroll-snap-align: start; }

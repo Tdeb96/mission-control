@@ -978,13 +978,13 @@ function trainingWeek(panel, now) {
   return out;
 }
 
-// The next 7 days as the TV dashboard's tiles (workout-tiles.js): icon, name, duration, intensity
+// The current week (Mon–Sun) as workout tiles (workout-tiles.js — the same tiles as the Training calendar)
 function trainingTiles(cal) {
   const today = localIso(new Date());
-  const days = cal.days.filter(d => d.date >= today).slice(0, 7).map(d => ({
+  const days = cal.days.slice(0, 7).map(d => ({
     date: d.date,
-    // today: what's done (ticked) plus what's still to do; later days: the plan
-    items: d.date === today ? [...d.done.map(a => ({ ...a, done: true })), ...d.planned.filter(p => !p.done)] : d.planned,
+    // done sessions (ticked), then what's still planned — missed if its day has passed
+    items: [...d.done.map(a => ({ ...a, done: true })), ...d.planned.filter(p => !p.done).map(p => ({ ...p, missed: d.date < today }))],
   }));
   const gym = x => x.sport === 'strength' || /gym|strength/i.test(x.name || '');
   return WorkoutTiles.strip(days, { today, target: '_blank',
