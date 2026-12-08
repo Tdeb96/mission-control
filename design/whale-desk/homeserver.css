@@ -31,9 +31,9 @@ body { background: transparent !important; font-feature-settings: "tnum" 1; }   
 .subnav { background: rgba(8, 12, 22, .55); }
 
 /* the page: a tinted panel (no blur — iOS darkens tall blurs), cards are glass */
-#view { background: rgba(6, 9, 18, .5); border: 1px solid var(--line); border-radius: 28px; margin-top: 14px; margin-bottom: 24px; }
+#view { background: rgba(4, 6, 13, .66); border: 1px solid var(--line); border-radius: 28px; margin-top: 14px; margin-bottom: 24px; }
 .panel, .tile, .poscard, .ledger, .livestrip, .banner, .agcard, .kcard, .ideasvg, .ideadet {
-  background: rgba(255, 255, 255, .06); border-color: var(--line); box-shadow: var(--shadow);
+  background: rgba(9, 13, 24, .62); border-color: var(--line); box-shadow: var(--shadow);
   backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); }
 @media (max-width: 760px) {
   .panel, .tile, .poscard, .ledger, .livestrip, .banner, .agcard, .kcard, .ideasvg, .ideadet {

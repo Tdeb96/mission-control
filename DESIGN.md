@@ -16,7 +16,7 @@ dashboard. Live reference: **Mission Control → /design**. Source of the shared
 | Token | Value | Use |
 |---|---|---|
 | `--bg` | `#04060d` | page behind everything |
-| `--glass` | `rgba(255,255,255,.06)` | card fill |
+| card fill | `rgba(9, 13, 24, .62)` | dark glass: calm over the backdrop |
 | `--glass-2` | `rgba(255,255,255,.1)` | hover, chips |
 | `--stroke` | `rgba(255,255,255,.12)` | every 1px border |
 | `--text` | `#f3f6fb` | primary text |
@@ -33,9 +33,9 @@ card title 15.5px/700, labels 11–12px/800 uppercase +0.1em tracking, body 13�
 Radii: cards 18px, page panel 28px, pills/chips 999px, small tiles 14px.
 
 ## Surfaces
-- **Card** — `background: var(--glass); border: 1px solid var(--stroke); border-radius: 18px;
+- **Card** — `background: rgba(9, 13, 24, .62); border: 1px solid var(--stroke); border-radius: 18px;
   backdrop-filter: blur(16px) saturate(170%)` (phones: `blur(8px) saturate(150%)` via `body.neon-lite`).
-- **Page panel / window** — `rgba(6,9,18,.5)` tint, border, **no blur** (iOS Safari darkens tall blurs).
+- **Page panel / window** — `rgba(4, 6, 13, .66)` tint, border, **no blur** (iOS Safari darkens tall blurs).
 - **Sheet** (dialog) — `rgba(14,20,34,.78)` + blur 18px, centred; bottom sheet on phones.
 - **Solid surface** — `rgba(15,21,36,.94)`: tooltips, menus, sticky table headers.
 

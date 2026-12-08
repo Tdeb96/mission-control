@@ -20,13 +20,13 @@ html { background: var(--bg); }
 body { margin: 0; color: var(--text); font: 14.5px/1.45 var(--font); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased;
   padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
 #backdrop { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -3; pointer-events: none; }
-.window { max-width: 1180px; margin: 0 auto; border-radius: 28px; padding: 26px 28px 30px; background: rgba(6,9,18,.5); border: 1px solid var(--stroke); }
+.window { max-width: 1180px; margin: 0 auto; border-radius: 28px; padding: 26px 28px 30px; background: rgba(4, 6, 13, .66); border: 1px solid var(--stroke); }
 .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .top h1 { margin: 0 auto 0 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
 a { color: inherit; }
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .wide { grid-column: 1 / -1; }
-.card { background: var(--glass); border: 1px solid var(--stroke); border-radius: 18px; padding: 16px 18px; min-width: 0;
+.card { background: rgba(9, 13, 24, .62); border: 1px solid var(--stroke); border-radius: 18px; padding: 16px 18px; min-width: 0;
   backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); box-shadow: 0 12px 34px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.09); }
 body.neon-lite .card { backdrop-filter: blur(8px) saturate(150%); -webkit-backdrop-filter: blur(8px) saturate(150%); }
 .card h3 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; }
@@ -169,7 +169,7 @@ const sw = (id, list) => { const box = document.getElementById(id); for (const [
   const d = document.createElement('div'); d.className = 'sw'; const i = document.createElement('i'); i.style.background = val; const t = document.createElement('div');
   t.innerHTML = '<b></b><span></span>'; t.firstChild.textContent = name; t.lastChild.textContent = note || val; d.append(i, t); box.append(d); } };
 sw('sw-base', [['--bg', '#04060d'], ['--glass', 'rgba(255,255,255,.06)', '.06 white'], ['--glass-2', 'rgba(255,255,255,.1)', '.10 white'], ['--stroke', 'rgba(255,255,255,.12)', '.12 white'],
-  ['--text', '#f3f6fb'], ['--muted', 'rgba(232,238,250,.64)', '.64'], ['--faint', 'rgba(232,238,250,.42)', '.42'], ['panel', 'rgba(6,9,18,.5)', 'page tint']]);
+  ['--text', '#f3f6fb'], ['--muted', 'rgba(232,238,250,.64)', '.64'], ['--faint', 'rgba(232,238,250,.42)', '.42'], ['card', 'rgba(9, 13, 24, .62)', 'card fill'], ['panel', 'rgba(4, 6, 13, .66)', 'page tint']]);
 sw('sw-status', [['--ok', '#4ade80'], ['--warn', '#facc15'], ['--fail', '#fb7185'], ['--blue', '#38bdf8']]);
 sw('sw-series', ['#38bdf8', '#fb923c', '#34d399', '#facc15', '#f472b6', '#4ade80', '#a78bfa', '#fb7185'].map((c, i) => ['s' + (i + 1), c]));
 sw('sw-int', [['Recovery', '#60A5FA'], ['Endurance', '#4ADE80'], ['Tempo', '#FACC15'], ['Threshold', '#FB923C'], ['Max', '#F87171']]);
