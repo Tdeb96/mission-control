@@ -1183,7 +1183,8 @@ function render() {
   renderFocus();
   if (view === 'overview') { renderReady(); renderStats(); renderDonut(); renderTrainingCard(); renderToday(); renderWeek(); renderBars(); }
   renderGroups();
-  document.getElementById('foot').textContent = `Updated ${hhmm(data.now)} · refreshes every 30 s`;
+  const foot = document.getElementById('foot'); foot.textContent = `Updated ${hhmm(data.now)} · refreshes every 30 s · `;
+  const ds = $('a', null, 'Design system'); ds.href = 'design'; foot.append(ds);
 }
 
 async function load() {

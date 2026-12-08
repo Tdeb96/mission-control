@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Design system</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* The home-server design system, rendered live. Written spec: DESIGN.md in the mission-control repo. */
+:root {
+  --bg: #04060d; --glass: rgba(255,255,255,.06); --glass-2: rgba(255,255,255,.1); --stroke: rgba(255,255,255,.12);
+  --text: #f3f6fb; --muted: rgba(232,238,250,.64); --faint: rgba(232,238,250,.42);
+  --ok: #4ade80; --warn: #facc15; --fail: #fb7185; --blue: #38bdf8;
+  --font: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 14.5px/1.45 var(--font); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased;
+  padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
+#backdrop { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -3; pointer-events: none; }
+.window { max-width: 1180px; margin: 0 auto; border-radius: 28px; padding: 26px 28px 30px; background: rgba(6,9,18,.5); border: 1px solid var(--stroke); }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.top h1 { margin: 0 auto 0 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+a { color: inherit; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.wide { grid-column: 1 / -1; }
+.card { background: var(--glass); border: 1px solid var(--stroke); border-radius: 18px; padding: 16px 18px; min-width: 0;
+  backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%); box-shadow: 0 12px 34px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.09); }
+body.neon-lite .card { backdrop-filter: blur(8px) saturate(150%); -webkit-backdrop-filter: blur(8px) saturate(150%); }
+.card h3 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; }
+.label { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.sw { border-radius: 12px; border: 1px solid var(--stroke); overflow: hidden; font-size: 11.5px; }
+.sw i { display: block; height: 42px; }
+.sw div { padding: 6px 8px; } .sw b { display: block; font-size: 12px; } .sw span { color: var(--faint); }
+.type > div { margin: 4px 0; }
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; padding: 8px 15px; border-radius: 999px;
+  border: 1px solid var(--stroke); background: var(--glass); color: var(--text); cursor: pointer; text-decoration: none; }
+.pill.primary { background: rgba(255,255,255,.92); color: #0b1220; border-color: transparent; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--stroke); background: var(--glass); font-size: 12.5px; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; } .chip span { color: var(--muted); }
+.badge { font-size: 11.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; color: #06121f; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.metric .k { font-size: 12px; color: var(--muted); } .metric .v { font-size: 24px; font-weight: 800; letter-spacing: -.02em; } .metric .s { font-size: 12px; color: var(--faint); }
+.today { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 14px; background: rgba(250,204,21,.1); border: 1px solid rgba(250,204,21,.35); }
+.today .k { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: var(--warn); } .today b { font-size: 14.5px; } .today .m { margin-left: auto; color: var(--muted); font-size: 12.5px; }
+.phase { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.phase-chip { font-size: 11.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.bld { background: rgba(56,189,248,.22); color: #bae6fd; border: 1px solid rgba(56,189,248,.45); }
+.rcv { background: rgba(74,222,128,.18); color: #bbf7d0; border: 1px solid rgba(74,222,128,.45); }
+.sheet { border-radius: 22px; padding: 14px 16px; background: rgba(14,20,34,.78); border: 1px solid var(--stroke); }
+.sr { display: flex; align-items: center; gap: 11px; padding: 9px 6px; } .sr i { width: 9px; height: 9px; border-radius: 50%; }
+.sr div { display: flex; flex-direction: column; flex: 1; } .sr b { font-size: 14px; } .sr span { font-size: 12px; color: var(--muted); } .sr em { font-style: normal; font-size: 12px; color: var(--muted); }
+.rules li { margin: 4px 0; } .rules b { color: var(--text); }
+.dont { display: flex; gap: 12px; flex-wrap: wrap; }
+.dont > div { flex: 1; min-width: 200px; border-radius: 14px; padding: 12px 14px; font-size: 13px; }
+.dont .no { background: var(--glass); border: 1px solid var(--stroke); position: relative; overflow: hidden; }
+.dont .yes { background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.35); }
+code { font-size: 12.5px; background: rgba(0,0,0,.3); padding: 1px 6px; border-radius: 6px; }
+@media (max-width: 760px) { .window { padding: 18px 14px 22px; border-radius: 22px; } .top h1 { font-size: 24px; } .metrics { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<canvas id="backdrop" aria-hidden="true"></canvas>
+<script src="backdrop.js" defer></script>
+<script src="workout-tiles.js"></script>
+<div class="window">
+  <div class="top"><h1>Design system</h1><a class="pill" href="./">← Mission Control</a></div>
+
+  <div class="grid">
+    <div class="card wide">
+      <h3>Principles</h3>
+      <ol class="rules muted">
+        <li><b>Concise.</b> Every word carries a number, a decision or an instruction.</li>
+        <li><b>Dark glass over a living background.</b> Content on frosted cards; Game of Life behind.</li>
+        <li><b>Readable first.</b> Cards blur, page panels tint — text never sits on bright cells.</li>
+        <li><b>Fast on a phone.</b> Animation in a worker; blur only on small elements.</li>
+        <li><b>No side accent bars.</b> Tint, full border, filled pill or icon instead.</li>
+      </ol>
+    </div>
+
+    <div class="card wide">
+      <h3>Colour</h3>
+      <div class="label">Surface & text</div>
+      <div class="swatches" id="sw-base"></div>
+      <div class="label">Status</div>
+      <div class="swatches" id="sw-status"></div>
+      <div class="label">Chart series — fixed per entity</div>
+      <div class="swatches" id="sw-series"></div>
+      <div class="label">Workout intensity</div>
+      <div class="swatches" id="sw-int"></div>
+    </div>
+
+    <div class="card type">
+      <h3>Type — Manrope</h3>
+      <div style="font-size:30px;font-weight:800;letter-spacing:-.02em">Page title 30/800</div>
+      <div style="font-size:15.5px;font-weight:700">Card title 15.5/700</div>
+      <div style="font-size:24px;font-weight:800">1,837,015 kr <span class="faint" style="font-size:12px;font-weight:600">metric 24/800 tabular</span></div>
+      <div>Body 14.5/400 — the quick numbers, nothing more.</div>
+      <div class="label" style="margin:6px 0 0">Label 11/800 +0.1em</div>
+    </div>
+
+    <div class="card">
+      <h3>Controls</h3>
+      <div class="row"><button class="pill primary">Primary</button><button class="pill">Secondary</button></div>
+      <div class="label">Status chips</div>
+      <div class="row">
+        <span class="chip"><i style="background:var(--ok)"></i><b>Home server</b><span>disk 56%</span></span>
+        <span class="chip"><i style="background:var(--warn)"></i><b>VPN</b><span>4/5 online</span></span>
+      </div>
+      <div class="label">Badges</div>
+      <div class="row"><span class="badge" style="background:var(--ok)">All good</span><span class="badge" style="background:var(--warn)">Warning</span><span class="badge" style="background:var(--fail)">Failing</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Metrics</h3>
+      <div class="metrics">
+        <div class="metric"><div class="k">Net worth</div><div class="v">1.84M</div><div class="s">−29k last month</div></div>
+        <div class="metric"><div class="k">Savings rate</div><div class="v" style="color:var(--ok)">42%</div><div class="s">12 months</div></div>
+        <div class="metric"><div class="k">Readiness</div><div class="v">46</div><div class="s">normal day</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Training</h3>
+      <div class="today"><span class="k">TODAY</span><b>Tempo 2x15</b><span class="m">1h →</span></div>
+      <div class="label">Phase</div>
+      <div class="phase"><span class="phase-chip bld">Build 3 of 3</span><span>Hardest week; deload next</span></div>
+      <div class="phase" style="margin-top:8px"><span class="phase-chip rcv">Recovery · deload</span><span class="muted">Easier rides, gym held</span></div>
+    </div>
+
+    <div class="card wide">
+      <h3>Workout tiles <span class="faint" style="font-weight:600;font-size:12px">workout-tiles.js — same rules as the TV</span></h3>
+      <div id="tiles"></div>
+    </div>
+
+    <div class="card">
+      <h3>Sheet</h3>
+      <div class="sheet">
+        <div class="sr"><i style="background:var(--ok)"></i><div><b>iphone181</b><span>iOS · 100.64.100.58</span></div><em>online</em></div>
+        <div class="sr"><i style="background:var(--ok)"></i><div><b>memebox</b><span>linux · isolated: reaches nothing</span></div><em>online</em></div>
+        <div class="sr"><i style="background:#64748b"></i><div><b>macbook</b><span>macOS</span></div><em>seen 6 min ago</em></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Accents</h3>
+      <div class="dont">
+        <div class="no">✕ No coloured bar on the side of a card, callout or menu item</div>
+        <div class="yes">✓ Tint + full border</div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <h3>Background</h3>
+      <div class="muted">Colourful Game of Life behind everything (four colonies, newborn flashes, fading trails, drifting palette; still lifes crumble). Drag on the background to paint, tap to seed. Runs in a worker; 30 fps on phones and TV.</div>
+      <div class="label">Use</div>
+      <div><code>&lt;canvas id="backdrop"&gt;&lt;/canvas&gt;&lt;script src="backdrop.js" defer&gt;&lt;/script&gt;</code></div>
+      <div style="margin-top:6px"><code>NeonBackdrop.mount(canvas, { tv: true })</code> · <code>NeonBackdrop.pause(true)</code></div>
+    </div>
+  </div>
+</div>
+<script>
+const sw = (id, list) => { const box = document.getElementById(id); for (const [name, val, note] of list) {
+  const d = document.createElement('div'); d.className = 'sw'; const i = document.createElement('i'); i.style.background = val; const t = document.createElement('div');
+  t.innerHTML = '<b></b><span></span>'; t.firstChild.textContent = name; t.lastChild.textContent = note || val; d.append(i, t); box.append(d); } };
+sw('sw-base', [['--bg', '#04060d'], ['--glass', 'rgba(255,255,255,.06)', '.06 white'], ['--glass-2', 'rgba(255,255,255,.1)', '.10 white'], ['--stroke', 'rgba(255,255,255,.12)', '.12 white'],
+  ['--text', '#f3f6fb'], ['--muted', 'rgba(232,238,250,.64)', '.64'], ['--faint', 'rgba(232,238,250,.42)', '.42'], ['panel', 'rgba(6,9,18,.5)', 'page tint']]);
+sw('sw-status', [['--ok', '#4ade80'], ['--warn', '#facc15'], ['--fail', '#fb7185'], ['--blue', '#38bdf8']]);
+sw('sw-series', ['#38bdf8', '#fb923c', '#34d399', '#facc15', '#f472b6', '#4ade80', '#a78bfa', '#fb7185'].map((c, i) => ['s' + (i + 1), c]));
+sw('sw-int', [['Recovery', '#60A5FA'], ['Endurance', '#4ADE80'], ['Tempo', '#FACC15'], ['Threshold', '#FB923C'], ['Max', '#F87171']]);
+const d0 = new Date(); const day = n => { const d = new Date(d0); d.setDate(d0.getDate() + n); return d.toLocaleDateString('sv'); };
+document.getElementById('tiles').append(WorkoutTiles.strip([
+  { date: day(0), items: [{ name: 'Tempo 2x15', sport: 'ride', secs: 3600 }] },
+  { date: day(1), items: [{ name: 'Gym A', sport: 'strength', rpe: 7 }] },
+  { date: day(2), items: [] },
+  { date: day(3), items: [{ name: 'Sweet spot 3x12', sport: 'ride', secs: 4260 }] },
+  { date: day(4), items: [{ name: 'Gym B', sport: 'strength', rpe: 8 }] },
+  { date: day(5), items: [{ name: 'Endurance Z2 90 min', sport: 'ride', secs: 5400 }] },
+  { date: day(6), items: [{ name: 'Ramp test', sport: 'ride', secs: 1800 }] },
+]));
+</script>
+</body>
+</html>

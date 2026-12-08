@@ -111,6 +111,8 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
 
     @app.get("/{name}")
     def asset(name: str):
+        if name == "design":   # the design system, rendered live (spec: DESIGN.md)
+            return FileResponse(STATIC / "design.html", headers={"Cache-Control": "no-cache"})
         if name not in ASSETS:
             return JSONResponse({"detail": "not found"}, status_code=404)
         return FileResponse(STATIC / name, media_type=ASSETS[name], headers={"Cache-Control": "no-cache" if name.endswith(".js") else "max-age=86400"})
