@@ -107,7 +107,7 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
         return {"now": now, "boot": boot, "groups": collector.config.get("groups", []), "next_digest": digest, "projects": projects, "problems": problems}
 
     ASSETS = {"apple-touch-icon.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png",
-              "manifest.webmanifest": "application/manifest+json", "backdrop.js": "text/javascript"}
+              "manifest.webmanifest": "application/manifest+json", "backdrop.js": "text/javascript", "workout-tiles.js": "text/javascript"}
 
     @app.get("/{name}")
     def asset(name: str):

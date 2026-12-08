@@ -448,6 +448,7 @@ details.more[open] summary .chev { transform: rotate(90deg); }
 <body>
 <canvas id="backdrop" aria-hidden="true"></canvas>
 <script src="backdrop.js" defer></script>
+<script src="workout-tiles.js"></script>
 <div class="aurora" id="aurora" aria-hidden="true">
   <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="blob d"></div><div class="blob e"></div><div class="blob f"></div>
   <div class="ribbon r1"></div><div class="ribbon r2"></div>
@@ -956,8 +957,21 @@ function phaseLine(ph) {
 
 function trainingWeek(panel, now) {
   const out = [];
-  if (panel.calendar) out.push(todayLink(panel.calendar), trainingCalendar(panel.calendar));
+  if (panel.calendar) out.push(todayLink(panel.calendar), trainingTiles(panel.calendar));
   return out;
+}
+
+// The next 7 days as the TV dashboard's tiles (workout-tiles.js): icon, name, duration, intensity
+function trainingTiles(cal) {
+  const today = localIso(new Date());
+  const days = cal.days.filter(d => d.date >= today).slice(0, 7).map(d => ({
+    date: d.date,
+    // today: what's done (ticked) plus what's still to do; later days: the plan
+    items: d.date === today ? [...d.done.map(a => ({ ...a, done: true })), ...d.planned.filter(p => !p.done)] : d.planned,
+  }));
+  const gym = x => x.sport === 'strength' || /gym|strength/i.test(x.name || '');
+  return WorkoutTiles.strip(days, { today, target: '_blank',
+    href: (x, d) => !x.done && gym(x) && x.id ? `${TRAINING_URL}#gym/${x.id}` : `${TRAINING_URL}#calendar/${d.date.slice(0, 7)}/${d.date}` });
 }
 
 // Today's workout as one link: planned → straight to it (gym → the gym log); done → ticked; rest → the next one

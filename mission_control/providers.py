@@ -11,6 +11,7 @@ import logging
 import hashlib
 import hmac
 import json
+import re
 from pathlib import Path
 import os
 import shutil
@@ -391,6 +392,12 @@ TRAINING_APP = "http://127.0.0.1:8400"   # the Training app (Tdeb96/training) on
 PLAN_DUE_HOUR = 6   # the coach runs Sunday 21:00; the week's workouts must be in intervals.icu by Monday 06:00
 
 
+def _rpe(text) -> float | None:
+    """The target RPE a gym session's description names ("RPE 7"), for the intensity meter."""
+    m = re.search(r"RPE\s*(\d+(?:\.\d)?)", text or "", re.I)
+    return float(m.group(1)) if m else None
+
+
 def training(ctx, project: dict) -> tuple[Metrics, Checks]:
     import datetime as dt
     if not (os.environ.get("INTERVALS_ATHLETE_ID") and os.environ.get("INTERVALS_API_KEY")):
@@ -460,8 +467,9 @@ def training(ctx, project: dict) -> tuple[Metrics, Checks]:
         cal = get_json(f"{TRAINING_APP}/api/calendar?start={monday}&end={monday + dt.timedelta(days=13)}", timeout=10)
         calendar = {
             "days": [{"date": d["date"],
-                      "done": [{"name": clip(a["name"], 40), "sport": a["sport"], "secs": a["secs"]} for a in d["done"]],
-                      "planned": [{"id": p.get("id"), "name": clip(p["name"], 40), "sport": p["sport"], "secs": p["secs"], "done": p["done"]} for p in d["planned"]],
+                      "done": [{"name": clip(a["name"], 40), "sport": a["sport"], "secs": a["secs"], "load": a.get("load")} for a in d["done"]],
+                      "planned": [{"id": p.get("id"), "name": clip(p["name"], 40), "sport": p["sport"], "secs": p["secs"], "done": p["done"],
+                                   "load": p.get("load"), "rpe": _rpe(p.get("description"))} for p in d["planned"]],
                       "notes": [clip(n["name"], 60) for n in d["notes"]]} for d in cal["days"]],
             "weeks": cal["weeks"],
         }
