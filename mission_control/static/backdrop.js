@@ -25,7 +25,7 @@ function engine(cv, env) {
   const ctx = cv.getContext('2d', { alpha: false });
   const { still, phone, tv } = env;   // tv: a cast receiver — weak GPU, nobody touching it
   const DPR = env.dpr;
-  let fps = tv ? 24 : phone ? 30 : 48, frame = 1000 / fps;
+  let fps = tv ? 30 : phone ? 30 : 48, frame = 1000 / fps;
   let bloom = !phone && !tv;     // the wide glow passes cost GPU fill: desktop only
   const gap = tv ? 76 : phone ? 48 : 54;
   const raf = self.requestAnimationFrame ? (f => self.requestAnimationFrame(f)) : (f => setTimeout(() => f(performance.now()), frame));
