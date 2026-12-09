@@ -25,7 +25,7 @@ function engine(cv, env) {
   const ctx = cv.getContext('2d', { alpha: false });
   const { still, phone, tv } = env;
   const DPR = env.dpr;
-  let fps = phone || tv ? 30 : 48, frame = 1000 / fps, bloom = true;
+  let fps = tv ? 15 : phone ? 30 : 48, frame = 1000 / fps, bloom = !tv;   // a cast receiver has a weak GPU: keep the TV light
   const LUM = tv ? 0.6 : 1;                            // dimmer on the TV: its text must read across a room
   const CELL = tv ? 18 : phone ? 12 : 14;            // css px per cell
   const GEN_MS = tv ? 125 : phone ? 120 : 100;        // ~8-10 generations a second
@@ -188,7 +188,7 @@ function engine(cv, env) {
       bloomCtx.drawImage(cellCv, 0, 0, bloomCv.width, bloomCv.height);
       ctx.globalAlpha = 0.55 * LUM; ctx.drawImage(bloomCv, 0, 0, w, h);
     }
-    ctx.globalAlpha = 0.28 * LUM; ctx.drawImage(cellCv, 0, 0, w, h);         // a halo inside each cell (smoothed)
+    if (!tv) { ctx.globalAlpha = 0.28 * LUM; ctx.drawImage(cellCv, 0, 0, w, h); }   // a halo inside each cell (smoothed)
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 0.78 * LUM; ctx.drawImage(cellCv, 0, 0, w, h);         // the crisp cells
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -197,22 +197,23 @@ function engine(cv, env) {
 
   // ---- loop + adaptive governor --------------------------------------------------------------------
   let cost = 0, samples = 0, slow = 0;
-  function govern(ms) {
-    cost += ms; samples++;
+  let late = 0;
+  function govern(ms, gap) {
+    cost += ms; samples++; if (gap > frame * 1.6) late++;   // a frame that arrived late: the GPU can't keep up
     if (samples < fps) return;
-    const avg = cost / samples; cost = 0; samples = 0;
-    slow = avg > frame * 0.45 ? slow + 1 : 0;
-    if (slow >= 2) { slow = 0; if (bloom) bloom = false; else if (fps > 24) { fps = 24; frame = 1000 / fps; } }
+    const avg = cost / samples, lateShare = late / samples; cost = 0; samples = 0; late = 0;
+    slow = (avg > frame * 0.45 || lateShare > 0.3) ? slow + 1 : 0;
+    if (slow >= 2) { slow = 0; if (bloom) bloom = false; else if (fps > 12) { fps = Math.max(12, Math.round(fps * 0.66)); frame = 1000 / fps; } }
   }
   function loop(t) {
     rafId = raf(loop);
     if (t - last < frame - 2) return;
-    const dt = last ? Math.min(250, t - last) : frame; last = t; tick++;
+    const gap = last ? t - last : frame, dt = Math.min(250, gap); last = t; tick++;
     const t0 = performance.now();
     genTimer += dt;
     if (genTimer >= GEN_MS) { genTimer = 0; stepLife(false); }
     if (tick % 300 === 0) { hue = (hue + 3) % 360; refreshPalette(); }
-    draw(); govern(performance.now() - t0);
+    draw(); govern(performance.now() - t0, gap);
   }
 
   build();
@@ -249,7 +250,7 @@ function mount(cv, opts = {}) {
   const tv = !!opts.tv;
   const phone = !tv && (matchMedia('(max-width: 760px)').matches || navigator.maxTouchPoints > 1);
   const env = { w: innerWidth, h: innerHeight, phone, tv, still: matchMedia('(prefers-reduced-motion: reduce)').matches,
-                dpr: phone || tv ? 1 : Math.min(devicePixelRatio || 1, 1.5) };
+                dpr: tv ? 0.5 : phone ? 1 : Math.min(devicePixelRatio || 1, 1.5) };   // TV: a quarter of the pixels, scaled up
   let send;
   // The worker runs this same file: from its own URL when that's on this site (works under a strict CSP
   // like the Whale Desk's script-src 'self'), else from a blob of this function's source (a blob URL has
