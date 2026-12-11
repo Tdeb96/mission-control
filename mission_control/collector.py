@@ -5,10 +5,14 @@ Problem rules
     network blip doesn't page you
   - a FAIL problem is sent to Telegram right away, and again when it is resolved
   - a WARN problem shows on the page and in the 08:00 digest, but doesn't ping
+  - an acknowledged problem is closed quietly and stays away while the check says the same thing
+    (numbers aside), for up to ACK_DAYS; it comes back when it gets worse (WARN → FAIL), when the message
+    changes (e.g. a different alarm), or when it clears and later fails again
 """
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +28,12 @@ log = logging.getLogger(__name__)
 
 DEFAULT_INTERVAL = 60
 DIGEST_HOUR = 8
+ACK_DAYS = 7
+
+
+def ack_signature(message: str) -> str:
+    """What has to stay the same for an acknowledgement to hold: the message without its numbers."""
+    return re.sub(r"[\d.,:]+", "#", message or "").strip()
 
 
 @dataclass
@@ -123,11 +133,45 @@ class Collector:
         self.store.drop_project_results_except(pid, keep)
 
     # ---- problems --------------------------------------------------------------------------------
+    # ---- acknowledgements ------------------------------------------------------------------------
+    def acks(self) -> dict:
+        return self.store.get("acks") or {}
+
+    def acknowledge(self, cid: str, days: float = ACK_DAYS) -> dict:
+        r = next((x for x in self.store.results() if x["check_id"] == cid), None)
+        if not r or r["status"] == OK:
+            raise ValueError("nothing to acknowledge")
+        acks = self.acks()
+        acks[cid] = {"sig": ack_signature(r["message"]), "status": r["status"], "at": time.time(), "until": time.time() + days * 86400}
+        self.store.put("acks", acks)
+        op = self.store.open_problem(cid)
+        if op:
+            self.store.update_problem(op["id"], resolved=time.time())
+        return acks[cid]
+
+    def unacknowledge(self, cid: str) -> None:
+        acks = self.acks(); acks.pop(cid, None); self.store.put("acks", acks)
+
+    def is_acked(self, cid: str, res: Result, now: float) -> bool:
+        acks = self.acks(); a = acks.get(cid)
+        if not a:
+            return False
+        still = (res.status != OK and now < a["until"] and ack_signature(res.message) == a["sig"]
+                 and not (res.status == FAIL and a["status"] == WARN))
+        if not still:                       # cleared, changed, worse or expired: the acknowledgement ends
+            acks.pop(cid, None); self.store.put("acks", acks)
+        return still
+
     def record(self, project: dict, cid: str, label: str, res: Result, confirm: int) -> None:
         now = time.time()
         streak = self.store.save_result(cid, project["id"], label, res.status, res.message, res.detail, now)
         open_ = self.store.open_problem(cid)
         name = project["name"]
+
+        if self.is_acked(cid, res, now):    # acknowledged: no problem, no alert
+            if open_:
+                self.store.update_problem(open_["id"], resolved=now)
+            return
 
         if res.status == OK:
             if open_:

@@ -79,6 +79,16 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
     def focus_lock():
         return focus_call("/api/lock", {})
 
+    @app.post("/api/ack")
+    def ack(check_id: str = Body(..., embed=True), undo: bool = Body(False, embed=True)):
+        """Acknowledge a warning: hidden until it changes, gets worse, clears or 7 days pass."""
+        if undo:
+            collector.unacknowledge(check_id); return {"ok": True}
+        try:
+            return {"ok": True, "ack": collector.acknowledge(check_id)}
+        except ValueError as e:
+            return JSONResponse({"detail": str(e)}, status_code=400)
+
     @app.get("/api/overview")
     def overview():
         store, now = collector.store, time.time()
@@ -87,10 +97,12 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
         problems = store.problems(now - 7 * 86400)
         projects = []
         for p in collector.config["projects"]:
-            checks = [{**r, "uptime_7d": uptime.get(r["check_id"])}
+            acks = collector.acks()
+            checks = [{**r, "uptime_7d": uptime.get(r["check_id"]), "acked": r["check_id"] in acks and r["status"] != "ok",
+                       "acked_until": (acks.get(r["check_id"]) or {}).get("until")}
                       for r in results if r["project"] == p["id"]]
-            checks.sort(key=lambda r: ({"fail": 0, "warn": 1}.get(r["status"], 2), r["label"]))
-            statuses = {c["status"] for c in checks}
+            checks.sort(key=lambda r: (r["acked"], {"fail": 0, "warn": 1}.get(r["status"], 2), r["label"]))
+            statuses = {c["status"] for c in checks if not c["acked"]}
             projects.append({
                 "id": p["id"], "name": p["name"], "where": p.get("where"), "repo": p.get("repo"),
                 "group": p.get("group"),

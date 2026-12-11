@@ -134,6 +134,10 @@ body.neon-lite .card, body.neon-lite .window, body.neon-lite .rail, body.neon-li
 .chip-sys span { color: var(--muted); }
 .top h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
 .time { font-size: 14px; font-weight: 600; color: var(--muted); }
+.today-card .ack, #today .ack { margin-left: 8px; font: inherit; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--stroke); background: rgba(255, 255, 255, .06); color: var(--muted); cursor: pointer; white-space: nowrap; }
+#today .ack:hover { color: var(--text); background: rgba(255, 255, 255, .12); }
+.badge.soft { background: var(--glass-2); color: var(--text); border: 1px solid var(--stroke); }
 .bell { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--stroke); background: var(--glass); display: grid; place-items: center; cursor: pointer; }
 .bell .n { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 800; display: grid; place-items: center; background: var(--fail); color: #1a0710; }
 .bell .n.warn { background: var(--warn); color: #1c1600; }
@@ -846,6 +850,7 @@ function ring(status, fraction) {
 
 function renderToday() {
   const now = data.now, list = document.getElementById('today'); list.replaceChildren();
+  const acks = new Set(data.projects.flatMap(p => p.checks.filter(c => c.acked).map(c => c.check_id)));
   const recent = data.problems.filter(p => !p.resolved || now - p.resolved < 86400);
   recent.forEach(p => {
     const row = $('div', 'item'), t = $('div', 't', p.title);
@@ -853,8 +858,17 @@ function renderToday() {
     let lead;
     if (p.resolved) { lead = iconDot('check'); lead.style.color = 'var(--ok)'; }
     else lead = ring(p.severity, p.severity === 'fail' ? 0.85 : 0.5);
-    row.append(lead, t, $('span', 'meta', p.resolved ? `fixed ${ago(now - p.resolved)}` : `since ${ago(now - p.opened)}`),
-      $('span', 'badge ' + (p.resolved ? 'ok' : p.severity), p.resolved ? 'Fixed' : p.severity === 'fail' ? 'Failing' : 'Warning'));
+    const acked = acks.has(p.check_id);
+    row.append(lead, t, $('span', 'meta', p.resolved ? (acked ? 'acknowledged' : `fixed ${ago(now - p.resolved)}`) : `since ${ago(now - p.opened)}`),
+      $('span', 'badge ' + (p.resolved ? (acked ? 'soft' : 'ok') : p.severity), p.resolved ? (acked ? 'Ack' : 'Fixed') : p.severity === 'fail' ? 'Failing' : 'Warning'));
+    if (!p.resolved || acked) {   // acknowledge (hide until it changes) — or undo
+      const b = $('button', 'ack', acked ? 'Undo' : 'Acknowledge'); b.type = 'button';
+      b.title = acked ? 'Show this warning again' : 'Hide until it changes, gets worse or 7 days pass';
+      b.addEventListener('click', async () => { b.disabled = true;
+        await fetch('api/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ check_id: p.check_id, undo: acked }) });
+        load(); });
+      row.append(b);
+    }
     list.append(row);
   });
   const events = [];
