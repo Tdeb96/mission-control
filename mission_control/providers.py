@@ -100,13 +100,8 @@ def finance(ctx, project: dict) -> tuple[Metrics, Checks]:
     totals = [sum((nw["buckets"][b][i] or 0) for b in nw["buckets"]) for i in range(len(months))]
     ctx.store.put(f"panel:{project['id']}", {"nw": [{"m": m, "v": round(v)} for m, v in zip(months[-24:], totals[-24:])]})
 
-    checks: Checks = []
-    if log:
-        last = time.mktime(time.strptime(log[0]["ts"], "%Y-%m-%d %H:%M:%S"))
-        days = (time.time() - last) / 86400
-        status = FAIL if days > 14 else WARN if days > 7 else OK
-        checks.append(("Latest import", Result(status, f"{log[0]['source']} import {ago(time.time() - last)}")))
-    return metrics, checks
+    # No "latest import" age check: bank files are imported when it suits (the daily import timer is watched).
+    return metrics, []
 
 
 # ---- focus guard -------------------------------------------------------------------------------
