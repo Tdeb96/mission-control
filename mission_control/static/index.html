@@ -197,6 +197,11 @@ body.neon-lite .card, body.neon-lite .window, body.neon-lite .rail, body.neon-li
 .unlock-form input[type=text]:focus { border-color: rgba(255, 255, 255, .4); }
 .unlock-form input::placeholder { color: var(--faint); }
 .devs { display: flex; gap: 8px; flex-wrap: wrap; }
+.sites-h { font-size: 12.5px; color: var(--muted); margin-top: 2px; } .sites-h b { color: var(--text); }
+.sites .dev { font-weight: 600; }
+.sites .dev:has(input:checked) { background: rgba(255, 255, 255, .92); color: #0b1220; border-color: transparent; }
+.sites .dev input { display: none; }
+.dev.site.open { border-color: rgba(74, 222, 128, .55); } .dev.site.open::after { content: "open"; font-size: 10px; font-weight: 800; color: var(--ok); }
 .dev { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--stroke); cursor: pointer; user-select: none; }
 .dev input { accent-color: #fff; margin: 0; }
 .dev:has(input:checked) { background: var(--glass-2); }
@@ -645,7 +650,10 @@ function renderFocus() {
   ico.append(icon(isOpen ? 'unlock' : 'lock'));
   const txt = $('div');
   txt.append($('div', 'big ' + (isOpen ? 'open' : 'locked'), isOpen ? 'Unlocked' : 'Locked'),
-    $('div', 'sub', isOpen ? unlocked.map(([d, t]) => `${DEVICE[d] || d} until ${hhmm(t)} · ${Math.max(0, Math.round((t - now) / 60))} min left`).join(' · ')
+    $('div', 'sub', isOpen ? unlocked.map(([d, t]) => {
+      const o = (f.open_sites || {})[d] || [], all = o.length >= (f.sites || []).length;   // which sites this unlock opened
+      return `${DEVICE[d] || d}: ${all ? 'everything' : o.map(x => ({ youtube: 'YouTube', reddit: 'Reddit', twitter: 'X' }[x] || x)).join(', ')} until ${hhmm(t)} · ${Math.max(0, Math.round((t - now) / 60))} min left`;
+    }).join(' · ')
       : f.quiet_now ? `Quiet hours until ${f.quiet[1]}` : 'Distracting sites are blocked'));
   st.append(ico, txt);
   const tokens = $('div', 'tokens');
@@ -687,6 +695,16 @@ function renderFocus() {
     const form = $('form', 'unlock-form');
     const input = $('input'); input.type = 'text'; input.id = 'reason'; input.required = true; input.minLength = 10; input.maxLength = 300;
     input.placeholder = 'What will you do with it? (and what are you putting off?)'; input.autocomplete = 'off';
+    // which sites: an unlock opens only these (none preselected — choosing is the point)
+    const SITE_NAME = { youtube: 'YouTube', reddit: 'Reddit', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', twitter: 'X',
+      twitch: 'Twitch', netflix: 'Netflix', '9gag': '9GAG', tumblr: 'Tumblr', pinterest: 'Pinterest', discord: 'Discord' };
+    const openNow = new Set(Object.values(f.open_sites || {}).flat());
+    const sitesH = $('div', 'sites-h'); sitesH.append($('b', null, 'Which sites?'), $('span', null, ' Only these open.'));
+    const sites = $('div', 'devs sites');
+    (f.sites || []).forEach(x => {
+      const l = $('label', 'dev site' + (openNow.has(x) ? ' open' : '')), cb = $('input'); cb.type = 'checkbox'; cb.value = x;
+      l.append(cb, document.createTextNode(SITE_NAME[x] || x)); sites.append(l);
+    });
     const devs = $('div', 'devs');
     (f.devices || []).forEach(d => {
       const l = $('label', 'dev'), cb = $('input'); cb.type = 'checkbox'; cb.value = d; cb.checked = true;
@@ -697,16 +715,18 @@ function renderFocus() {
     const cancel = $('button', 'btn', 'Cancel'); cancel.type = 'button';
     cancel.addEventListener('click', () => { unlockOpen = false; renderFocus(); });
     row.append(go, cancel);
-    form.append(input, devs, row);
+    form.append(input, sitesH, sites, devs, row);
     form.addEventListener('submit', async ev => {
       ev.preventDefault();
       const devices = [...devs.querySelectorAll('input:checked')].map(x => x.value);
+      const chosen = [...sites.querySelectorAll('input:checked')].map(x => x.value);
+      if (!chosen.length) { note.className = 'note err'; note.textContent = 'Pick the sites you will use.'; return; }
       if (!devices.length) { note.className = 'note err'; note.textContent = 'Pick at least one device.'; return; }
       go.disabled = true; input.blur();
       try {
-        const out = await focusAction('/api/focus/unlock', { reason: input.value, devices });
+        const out = await focusAction('/api/focus/unlock', { reason: input.value, devices, sites: chosen });
         unlockOpen = false;
-        focusNote = ['okmsg', `Unlocked ${(out.devices || []).map(d => DEVICE[d] || d).join(' and ')} until ${out.until}. ${out.balance ? out.balance.total + ' tokens left.' : ''}`];
+        focusNote = ['okmsg', `Open: ${(out.sites || []).map(x => SITE_NAME[x] || x).join(', ')} on ${(out.devices || []).map(d => DEVICE[d] || d).join(' and ')} until ${out.until}. ${out.balance ? out.balance.total + ' tokens left.' : ''}`];
       } catch (e) { focusNote = ['err', e.message]; go.disabled = false; }
       await load();
     });

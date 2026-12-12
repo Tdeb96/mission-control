@@ -136,6 +136,8 @@ def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
         "bank_cap": cfg.get("tokens", {}).get("bank_cap"),
         "web_unlock": bool(cfg.get("server", {}).get("web_unlock")),
         "devices": list((cfg.get("devices") or {}).keys()),
+        "sites": st.get("sites") or [],                 # what an unlock can open (it opens only the chosen ones)
+        "open_sites": {d: v for d, v in (st.get("open_sites") or {}).items() if v},
     })
     metrics: Metrics = [
         {"label": "Tokens", "value": str(st["balance"]["total"]),
@@ -143,7 +145,8 @@ def focus_guard(ctx, project: dict) -> tuple[Metrics, Checks]:
         {"label": "Screen time today", "value": f"{sum(minutes.values())} min",
          "sub": " · ".join(f"{clip(s, 20)} {m}m" for m, s in top) or "nothing yet"},
         {"label": "Now", "value": "unlocked" if unlocked else "locked",
-         "sub": ", ".join(f"{d} until {time.strftime('%H:%M', time.localtime(t))}" for d, t in unlocked.items())
+         "sub": ", ".join(f"{d}: {', '.join((st.get('open_sites') or {}).get(d) or ['all'])} until {time.strftime('%H:%M', time.localtime(t))}"
+                          for d, t in unlocked.items())
                 or ", ".join(d for d, b in blocked.items() if b) + " blocked",
          "tone": "bad" if unlocked else "good"},
     ]

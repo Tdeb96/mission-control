@@ -72,8 +72,9 @@ def create_app(collector: Collector, run_loop: bool = True) -> FastAPI:
         return JSONResponse(result, status_code=code)
 
     @app.post("/api/focus/unlock")
-    def focus_unlock(reason: str = Body(..., embed=True), devices: list[str] | None = Body(None, embed=True)):
-        return focus_call("/api/unlock", {"reason": reason[:300], "devices": devices})
+    def focus_unlock(reason: str = Body(..., embed=True), devices: list[str] | None = Body(None, embed=True),
+                     sites: list[str] = Body([], embed=True)):
+        return focus_call("/api/unlock", {"reason": reason[:300], "devices": devices, "sites": sites[:40]})
 
     @app.post("/api/focus/lock")
     def focus_lock():
